@@ -253,3 +253,10 @@ macOS、Windows 承担，iOS 受 Apple 公开 API 限制无厂商 USB/PTP 能力
 - 应用内 release、issue、更新与项目主页链接统一指向 `feammer/ZENCHE`。
 - macOS 的账号与云端 AI 入口仍未移除；HarmonyOS 辅助死代码待清理，详见
   `docs/TODO.md`。
+
+## 9. 待办基线（2026-11-28）
+
+- v2.0.1 的公告、Mirror酱、快速反馈/爱发电与旧仓库链接清理已完成，不再列入待办。
+- 当前唯一的产品级遗留是 **macOS 账号与云端 AI 移除**；具体文件、符号与验证步骤
+  以 `docs/TODO.md` 的 P0 清单为准。
+- HarmonyOS 死代码、五端未使用词条、CI 资产门禁与 iOS 签名包仍为后续工作。

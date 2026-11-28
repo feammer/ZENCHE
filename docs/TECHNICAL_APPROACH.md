@@ -554,3 +554,17 @@ v1.4.1 的发布事实、构建产物、校验和及签名状态以 `docs/releas
 - **链接基线**：应用内 `Tauber01/ZENCHE` 一律替换为 `feammer/ZENCHE`；
   历史文档中的发布证据链接不回溯修改。
 - **验收**：`npm test` 290 通过 / 0 失败 / 16 跳过；Windows `dotnet build` 0 错误。
+
+## 0.19 macOS 账号/AI 移除的工程边界（待执行）
+
+- 移除后 macOS 启动路径固定为 `mainWorkspace`，不再有 `.checking` 登录态、
+  `LoginView`、`applyAuthState` 或 `auth.bootstrap()`。
+- 删除 `AuthService`、`ActivationManager`、`AiImageService` 与编辑器
+  `aiTools` 分支；`EditorAdjustmentSection` 移除 `.aiTools` 后需保证默认选中
+  “专业显影”且索引/`allCases` 不越界。
+- 账号/AI 的 Keychain 项（会话令牌、`ai_device_id`）随功能删除；不得影响相机、
+  文件库、无线传输等既有本地能力。
+- 共享 `Localizable.strings` 与赞助图片需同步清理，并移除 Windows/iOS 工程文件
+  中的资源引用。
+- 验收：macOS type-check 通过；有 SDK 时产出 DMG；手动回归登录墙消失、编辑器
+  默认页、设置页无账号/AI 区。

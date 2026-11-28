@@ -1428,3 +1428,7 @@ CI 当前自动构建 iOS unsigned、Android 和 macOS；Windows 有独立手动
   `7a4bdff88a4dc1dc5b7bcfe9f8002ba6a0ffe9a707063f1cd106c99f9b2fdb5e`），并替换
   Release 中旧 APK。Release `447103095` 现含 8 个资产（4 包 + 4 侧车），
   仍为 Latest。
+
+- **待办清单整理（2026-11-28）**：`docs/TODO.md` 删除已完成的 2.0.1 公告、
+  Mirror酱、反馈/爱发电与链接迁移条目；macOS 账号/AI 移除细化为可执行清单，
+  并补充赞助资源清理、iOS 签名包与 `release.yml` 四包门禁不一致等后续项。
