@@ -14,7 +14,6 @@
 		A10000000000000000000005 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000006 /* Assets.xcassets */; };
 		A10000000000000000000006 /* WirelessTransferServer.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000008 /* WirelessTransferServer.swift */; };
 		A10000000000000000000007 /* DiagnosticLogger.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000009 /* DiagnosticLogger.swift */; };
-		A10000000000000000000008 /* wechat-donation.png in Resources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000010 /* wechat-donation.png */; };
 		A10000000000000000000009 /* UpdateController.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000011 /* UpdateController.swift */; };
 		A10000000000000000000010 /* Localizable.strings in Resources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000014 /* Localizable.strings */; };
 		A10000000000000000000011 /* InfoPlist.strings in Resources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000017 /* InfoPlist.strings */; };
@@ -40,7 +39,6 @@
 		B10000000000000000000007 /* 帧澈 ZENCHE.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "帧澈 ZENCHE.app"; sourceTree = BUILT_PRODUCTS_DIR; };
 		B10000000000000000000008 /* WirelessTransferServer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WirelessTransferServer.swift; sourceTree = "<group>"; };
 		B10000000000000000000009 /* DiagnosticLogger.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DiagnosticLogger.swift; sourceTree = "<group>"; };
-		B10000000000000000000010 /* wechat-donation.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "../macos/Resources/wechat-donation.png"; sourceTree = SOURCE_ROOT; };
 		B10000000000000000000011 /* UpdateController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UpdateController.swift; sourceTree = "<group>"; };
 		B10000000000000000000012 /* en */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = en; path = en.lproj/Localizable.strings; sourceTree = "<group>"; };
 		B10000000000000000000013 /* ja */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = ja; path = ja.lproj/Localizable.strings; sourceTree = "<group>"; };
@@ -89,7 +87,6 @@
 				C10000000000000000000008 /* Transfer */,
 				C10000000000000000000007 /* Views */,
 				B10000000000000000000006 /* Assets.xcassets */,
-				B10000000000000000000010 /* wechat-donation.png */,
 				B10000000000000000000024 /* NikonCloudPreview.swift */,
 				B10000000000000000000025 /* nikon-cloud-presets.json */,
 				B10000000000000000000014 /* Localizable.strings */,
@@ -226,7 +223,6 @@
 			buildActionMask = 2147483647;
 			files = (
 				A10000000000000000000005 /* Assets.xcassets in Resources */,
-				A10000000000000000000008 /* wechat-donation.png in Resources */,
 				A10000000000000000000010 /* Localizable.strings in Resources */,
 				A10000000000000000000011 /* InfoPlist.strings in Resources */,
 				A10000000000000000000025 /* nikon-cloud-presets.json in Resources */,
