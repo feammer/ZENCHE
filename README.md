@@ -47,6 +47,7 @@ HTTP 或 WebDAV 接收影像，再在同一个应用里完成预览、管理、�
 - 移除设置中的“快速问题反馈”和爱发电赞助/兑换入口及相关二维码、弹窗。
 - 应用内仓库、Issue 与更新链接统一指向 `feammer/ZENCHE`。
 - 版本更新为 `2.0.1 / build 44`。
+- 源码后续：macOS 已移除登录墙、账号设置与 AI 编辑器；该改动尚未包含在 2.0.1 安装包中，需下一次构建发布。
 
 ### v2.0.0：移除账号与云端 AI
 
@@ -54,7 +55,7 @@ HTTP 或 WebDAV 接收影像，再在同一个应用里完成预览、管理、�
 - 移除 AI 修图/生图、激活码、兑换、设备码恢复、次数统计及其网络与本地持久化代码；保留完全设备端运行的分析与批量调整能力。
 - 删除仓库内 AI 代理、账号 API、换绑签发端与管理台（`ai-server/`），删除官网源码（`website/`、`website-vue/`）与 Pages 部署工作流。
 - 自动更新检查保留且不再依赖账号；相机、监看、拍摄、外录、文件库、专业显影与诊断能力保持可用。
-- 已知限制：HarmonyOS 与 macOS 仍有部分已下线的账号/AI 辅助代码未清理（入口已移除或待移除，见 [docs/TODO.md](docs/TODO.md)）；本版本发布 Android APK、iOS unsigned IPA、Windows Setup/ZIP 及 SHA-256，其余平台因 CI 工具链或专有 SDK 限制未产出。
+- 已知限制：HarmonyOS 仍有部分已下线的账号/AI 辅助代码未清理（见 [docs/TODO.md](docs/TODO.md)）；macOS 的账号/AI 移除已在 2.0.1 之后的源码完成，待下一版本发布。本版本发布 Android APK、iOS unsigned IPA、Windows Setup/ZIP 及 SHA-256，其余平台因 CI 工具链或专有 SDK 限制未产出。
 - 验证：`npm test` 295 通过、0 失败、16 跳过；Windows `dotnet build` 0 错误。
 
 ### v1.5.15 GitHub 发布
@@ -459,6 +460,7 @@ in a local library for review and export.
 - Removed the Quick Feedback and Afdian support/redemption entries, QR dialogs, and related links.
 - Repository, issue, and update links now point to `feammer/ZENCHE`.
 - Version bumped to `2.0.1 / build 44`.
+- Follow-up source: macOS now removes the login wall, account settings, and AI editor. These changes are not in the published 2.0.1 packages and require the next build/release.
 
 ### v2.0.0: accounts and cloud AI removed
 
@@ -466,7 +468,7 @@ in a local library for review and export.
 - Removed cloud AI retouch/generation, activation codes, redemption, device rebinding, usage quotas, and their network/persistence code. Fully on-device analysis and batch features remain.
 - Deleted the in-repo AI proxy, account API, rebind issuer, admin console (`ai-server/`), the official website sources (`website/`, `website-vue/`), and the Pages workflow.
 - Automatic update checks remain and no longer require an account. Camera, monitor, capture, external recording, library, Pro Develop, and diagnostics stay available.
-- Known limits: HarmonyOS and macOS still contain some disabled account/AI helper code pending cleanup (see [docs/TODO.md](docs/TODO.md)). This release ships the Android APK, unsigned iOS IPA, and Windows Setup/ZIP with SHA-256; other platforms are blocked by CI tooling or proprietary SDKs.
+- Known limits: HarmonyOS still contains some disabled account/AI helper code pending cleanup (see [docs/TODO.md](docs/TODO.md)). The macOS account/AI removal is complete in source after 2.0.1 and awaits the next release. This release ships the Android APK, unsigned iOS IPA, and Windows Setup/ZIP with SHA-256; other platforms are blocked by CI tooling or proprietary SDKs.
 - Validation: `npm test` 295 passed, 0 failed, 16 skipped; Windows `dotnet build` 0 errors.
 
 ### v1.5.15 GitHub release
@@ -817,6 +819,7 @@ OS が許可する環境では USB/PTP、または Wi‑Fi PTP/IP でカメラ�
 - 「快速问题反馈」と Afdian の支援・引き換え導線、QR ダイアログ、関連リンクを削除しました。
 - アプリ内のリポジトリ、Issue、更新リンクを `feammer/ZENCHE` に統一しました。
 - バージョンを `2.0.1 / build 44` に更新しました。
+- ソースの後続対応：macOS のログイン画面、アカウント設定、AI エディターを削除しました。この変更は公開済み 2.0.1 パッケージには含まれず、次回ビルドでの配布が必要です。
 
 ### v2.0.0：アカウントとクラウド AI の削除
 
@@ -824,7 +827,7 @@ OS が許可する環境では USB/PTP、または Wi‑Fi PTP/IP でカメラ�
 - クラウド AI レタッチ／生成、アクティベーションコード、引き換え、デバイスコード復元、利用回数の管理とその通信・保存コードを削除しました。完全にデバイス内で動作する解析と一括調整は残しています。
 - リポジトリ内の AI プロキシ、アカウント API、再バインド発行、管理コンソール（`ai-server/`）、公式サイトのソース（`website/`、`website-vue/`）、Pages ワークフローを削除しました。
 - 自動更新の確認はアカウント不要で残しています。カメラ、モニター、撮影、外部収録、ライブラリ、プロ現像、診断は引き続き利用できます。
-- 既知の制限：HarmonyOS と macOS には無効化済みのアカウント／AI 補助コードが残っており、整理は継続中です（[docs/TODO.md](docs/TODO.md)）。本リリースは Android APK、未署名 iOS IPA、Windows Setup/ZIP と SHA-256 を配布し、その他のプラットフォームは CI ツールチェーンまたは専有 SDK の制約で未生成です。
+- 既知の制限：HarmonyOS には無効化済みのアカウント／AI 補助コードが残っており、整理は継続中です（[docs/TODO.md](docs/TODO.md)）。macOS のアカウント／AI 削除は 2.0.1 以降のソースで完了しており、次回リリースでの配布待ちです。本リリースは Android APK、未署名 iOS IPA、Windows Setup/ZIP と SHA-256 を配布し、その他のプラットフォームは CI ツールチェーンまたは専有 SDK の制約で未生成です。
 - 検証：`npm test` は 295 成功、0 失敗、16 スキップ。Windows の `dotnet build` は 0 エラー。
 
 ### v1.5.15 GitHub リリース

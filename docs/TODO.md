@@ -1,48 +1,34 @@
 # ZENCHE TODO / 待办
 
-> 最近更新：2026-11-28（v2.0.1 发布后整理）
+> 最近更新：2026-11-28（macOS 账号/AI 源码移除完成）
 >
 > 已移出本清单：v2.0.1 的启动公告、Mirror酱、快速反馈/爱发电入口移除，应用内
 > 仓库链接迁移，以及 iOS IPA 补发。记录见 `docs/releases/v2.0.1.md`。
 
-## P0 — macOS 账号与云端 AI 移除
+## 已完成 — macOS 账号与云端 AI 移除（源码，未发布）
 
-macOS 是五端中唯一仍保留登录墙、账号设置与 AI 修图入口的平台。2.0.1 已移除
-公告、Mirror酱与爱发电入口，本项只剩账号/AI 主链路。
+2026-11-28 已完成，验证：`Build` run `46112759889` 的 iOS、Android、macOS
+type-check 三个任务全部成功；`npm test` 291 通过 / 0 失败 / 16 跳过。
 
-- [ ] 删除 `native/macos/Sources/NikonLink/AuthService.swift`
-  （Keychain 会话、邮箱验证码、登录/注册/登出与账号 API）。
-- [ ] `main.swift`：删除登录墙
-  - 删除 `LoginView`；
-  - `RootView` 删除 `switch model.auth.state`、`.checking` 启动态与 Splash 条件、
-    `.onChange(of: model.auth.state)`、`await model.auth.bootstrap()`；
-  - 删除 `applyAuthState(_:)` 与 `updateWindowMinimumSize(for:)` 的账号分支，
-    启动后直接进入 `mainWorkspace`；
-  - 删除 `AppModel.auth`（`let auth = AuthService()`）及登出时的账号关联清理
-    （`logger.info("auth", "正在清理账号关联的设备与传输状态")` 一段）。
-- [ ] `main.swift`：移除 AI 修图
-  - 删除 `EditorAdjustmentSection.aiTools`、`AiImageMode`、`AiImageService`；
-  - 删除编辑器状态与方法：`aiAnalysis`、`aiMode`、`aiService`、`aiToolsPanel`、
-    `generateAi()`、`aiResultImage`、`aiMetric`，以及所有
-    `selectedSection == .aiTools` 分支和 AI 工具标签/入口；
-  - 删除 `ActivationManager`、Keychain 设备码（`ai_device_id` /
-    `com.tauber.nikonlink.ai-device-id`）、激活/恢复设备/兑换逻辑；
-  - 确认移除后编辑器默认停在“专业显影”，不出现空标签或越界索引。
-- [ ] `SettingsSheet.swift`：删除 `auth` 参数、账号卡（当前账号/退出登录）、
-  “AI 功能激活”卡（状态、设备 ID、激活码、恢复设备）及 `activation*` 状态。
-- [ ] 清理共享词条：`native/ios/NikonLink/{zh-Hans,en,ja}.lproj/Localizable.strings`
-  中账号/AI/激活/兑换/设备码词条；检查 macOS 运行时本地化回退是否仍有引用。
-- [ ] 删除不再使用的赞助资源并移除工程引用：
-  - `native/macos/Resources/wechat-donation.png`
-  - `native/windows/NikonLink.Windows.csproj` 中的 `wechat-donation.png` 资源项
-  - `native/ios/NikonLink.xcodeproj/project.pbxproj` 中的
-    `wechat-donation.png` 文件/资源引用
-  - `native/harmony/entry/src/main/resources/base/media/afdian_donation.png`
-- [ ] 更新文档：README 三语中“macOS 仍保留账号/AI”的限制说明，以及
-  `docs/PROJECT_OUTLINE.md`、`docs/TECHNICAL_APPROACH.md`、`docs/TASK_PROGRESS.md`。
-- [ ] 验证：`Build` 工作流的 macOS type-check 通过；有 Nikon/Sony SDK 时运行
-  `scripts/build-macos.sh` 产出 DMG；手动回归登录墙消失、编辑器默认页、设置页
-  无账号/AI、相机连接与文件库正常。
+- [x] 删除 `native/macos/Sources/NikonLink/AuthService.swift`。
+- [x] `main.swift`：删除 `LoginView`、登录墙路由、`AuthService` 会话/启动校验、
+  账号清理与窗口最小尺寸账号分支；启动直接进入 `mainWorkspace`，窗口最小
+  1040×700。
+- [x] `main.swift`：删除 `EditorAdjustmentSection.aiTools`、`AiImageMode`、
+  `AiImageService`、`ActivationManager`、`AiRebindService`、`EditorAIAnalysis`
+  及编辑器 AI 状态、面板、工具条、批量应用、云端生成与保存方法；编辑器默认
+  “专业显影”，二级类别不再出现 AI。
+- [x] `SettingsSheet.swift`：删除账号卡、“AI 功能激活”卡、激活/恢复设备状态与
+  方法。
+- [x] 删除 `native/macos/Resources/wechat-donation.png`，并移除
+  `scripts/build-macos.sh` 的拷贝步骤及 iOS `project.pbxproj` 的跨平台资源引用。
+- [x] 更新 README 三语、`PROJECT_OUTLINE.md`、`TECHNICAL_APPROACH.md`、
+  `TASK_PROGRESS.md`。
+- [ ] **macOS DMG 打包仍未完成**：本机与 CI 均缺 Nikon/Sony 专有 SDK 运行库；
+  `Build` 的 macOS 任务只做无专有运行库的 type-check。需在具备 SDK 的 macOS
+  主机运行 `scripts/build-macos.sh`，并保持既有 ad-hoc/签名边界。
+- [ ] 账号/AI 移除尚未进入新的版本号与 Release；当前 2.0.1 线上 macOS 包仍是
+  旧行为。
 
 ## P0 — 跨端清理
 
@@ -52,7 +38,7 @@ macOS 是五端中唯一仍保留登录墙、账号设置与 AI 修图入口的�
   `Localization.java`、iOS/macOS 共享 `Localizable.strings`、Harmony
   `string.json` 仍保留已下线功能的文案。
 - [ ] **补齐被移除的测试覆盖**：AI/账号/公告/Mirror酱契约测试已删除；相机、监看、
-  文件库、编辑器等非 AI 覆盖需补充回归测试（当前 `npm test` 290 通过 / 16 跳过）。
+  文件库、编辑器等非 AI 覆盖需补充回归测试（当前 `npm test` 291 通过 / 16 跳过）。
 
 ## P1 — 发布与 CI
 

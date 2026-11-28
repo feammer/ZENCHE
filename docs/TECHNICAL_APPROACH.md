@@ -555,16 +555,20 @@ v1.4.1 的发布事实、构建产物、校验和及签名状态以 `docs/releas
   历史文档中的发布证据链接不回溯修改。
 - **验收**：`npm test` 290 通过 / 0 失败 / 16 跳过；Windows `dotnet build` 0 错误。
 
-## 0.19 macOS 账号/AI 移除的工程边界（待执行）
+## 0.19 macOS 账号/AI 移除约定（2026-11-28）
 
-- 移除后 macOS 启动路径固定为 `mainWorkspace`，不再有 `.checking` 登录态、
-  `LoginView`、`applyAuthState` 或 `auth.bootstrap()`。
-- 删除 `AuthService`、`ActivationManager`、`AiImageService` 与编辑器
-  `aiTools` 分支；`EditorAdjustmentSection` 移除 `.aiTools` 后需保证默认选中
-  “专业显影”且索引/`allCases` 不越界。
-- 账号/AI 的 Keychain 项（会话令牌、`ai_device_id`）随功能删除；不得影响相机、
-  文件库、无线传输等既有本地能力。
-- 共享 `Localizable.strings` 与赞助图片需同步清理，并移除 Windows/iOS 工程文件
-  中的资源引用。
-- 验收：macOS type-check 通过；有 SDK 时产出 DMG；手动回归登录墙消失、编辑器
-  默认页、设置页无账号/AI 区。
+- **启动**：`RootView` 无条件渲染 `mainWorkspace`；Splash 只由 `showSplash`
+  控制；不再调用 `auth.bootstrap()`，窗口最小尺寸在 `AppDelegate` 与
+  `configureMainWindow()` 统一为 1040×700。
+- **状态清理**：删除 `authSensitiveStateClosed` 与登录/登出清理入口；
+  `CameraModel.shutdown()` 直接取消拍摄、清理预览 token、结束外录、停止无线/
+  本机/蓝牙/定位/相机会话。
+- **编辑器**：`EditorAdjustmentSection` 仅保留 light/color/wheels/curves/picker/
+  masks/detail/effects/geometry；`selectedSection` 默认 `.light`。删除 AI 模式
+  条、AI 工作台、云端提示词/结果、批量应用与相关状态，避免空标签或越界索引。
+- **设置**：`SettingsSheet` 不再接收 `auth`；账号与 AI 激活卡、激活状态和
+  `restoreDeviceBinding()` 全部删除。
+- **资源**：macOS 不再打包 `wechat-donation.png`；iOS `project.pbxproj` 中的
+  跨平台资源引用同步删除，避免 Xcode 构建缺文件。
+- **验证边界**：macOS 只有无专有运行库的 Swift type-check；DMG 与真机回归需
+  SDK 主机补齐。

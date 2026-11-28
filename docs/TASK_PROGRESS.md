@@ -1432,3 +1432,18 @@ CI 当前自动构建 iOS unsigned、Android 和 macOS；Windows 有独立手动
 - **待办清单整理（2026-11-28）**：`docs/TODO.md` 删除已完成的 2.0.1 公告、
   Mirror酱、反馈/爱发电与链接迁移条目；macOS 账号/AI 移除细化为可执行清单，
   并补充赞助资源清理、iOS 签名包与 `release.yml` 四包门禁不一致等后续项。
+
+## macOS 账号与云端 AI 移除（源码，2026-11-28）
+
+- **目标**：完成 2.0.0 时延后的 macOS 账号/AI 清理，使五端源码基线一致。
+- **改动**：删除 `AuthService.swift`、登录墙与账号设置；删除编辑器 AI 工具、
+  激活/设备码/换绑/次数与云端生成；删除 macOS 捐赠资源及构建拷贝，并清理
+  iOS 工程的跨平台资源引用。启动直接进入工作台，编辑器默认专业显影。
+- **验证**：`npm test` 291 通过 / 0 失败 / 16 跳过；`Build` run
+  `46112759889` 的 iOS、Android、macOS type-check 全部成功。期间修复了删除
+  macOS 资源后 iOS 工程仍引用该文件导致的构建失败。
+- **提交**：`aca48a2`（主体移除）、`2160e18`（iOS 工程资源修复）。
+- **阻塞**：macOS DMG 未产出——本机与 GitHub macOS runner 均缺 Nikon/Sony
+  专有 SDK 运行库；`Build` 的 macOS 任务只做 type-check。需在具备 SDK 的
+  macOS 主机运行 `scripts/build-macos.sh`，并保持既有签名/公证边界。
+- **后续**：该变更尚未进入新版本号与 Release；2.0.1 线上 macOS 包仍是旧行为。
