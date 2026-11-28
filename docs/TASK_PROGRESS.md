@@ -1418,3 +1418,13 @@ CI 当前自动构建 iOS unsigned、Android 和 macOS；Windows 有独立手动
   Latest，包含 Android APK、Windows Setup/ZIP 与三份 `.sha256`，共 6 个资产，
   名称、字节数与摘要已回验。iOS 因 `macos-15` runner 排队 15 分钟被取消而未产出；
   代码修改已包含在标签中，待 runner 恢复后重跑 `Build` 补发。
+
+
+- **v2.0.1 iOS 补发（2026-11-28）**：重新运行 `Build`（run `46109477869`，ref
+  `v2.0.1`），Android、iOS、macOS type-check 均成功。iOS 未签名 IPA 为
+  4,202,379 字节，SHA-256 `c2e161ccc0a21c3933cd7d022a20586718dac249d0a4ad632ec42ff15a648400`；
+  `CFBundleShortVersionString=2.0.1`、`CFBundleVersion=44`、无 `_CodeSignature`。
+  Android 由同一次构建重新产出（SHA-256
+  `7a4bdff88a4dc1dc5b7bcfe9f8002ba6a0ffe9a707063f1cd106c99f9b2fdb5e`），并替换
+  Release 中旧 APK。Release `447103095` 现含 8 个资产（4 包 + 4 侧车），
+  仍为 Latest。
