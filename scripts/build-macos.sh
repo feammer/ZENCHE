@@ -88,8 +88,6 @@ xcrun clang++ -std=c++17 -O2 \
   -L "$LIBUSB_PREFIX/lib" -lusb-1.0 \
   -o "$RESOURCES/bin/zenche-nikon-ptp"
 cp "$PROJECT_ROOT/native/macos/Info.plist" "$CONTENTS/Info.plist"
-cp "$PROJECT_ROOT/native/macos/Resources/wechat-donation.png" \
-  "$RESOURCES/wechat-donation.png"
 cp "$PROJECT_ROOT/native/macos/Resources/camera-nikon.jpg" \
   "$RESOURCES/camera-nikon.jpg"
 cp "$PROJECT_ROOT/native/macos/Resources/camera-sony.jpg" \

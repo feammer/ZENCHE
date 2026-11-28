@@ -161,11 +161,8 @@ private enum SettingsPalette {
         light: (1.0, 1.0, 1.0), dark: (0.137, 0.153, 0.180))
 }
 
-private let zencheWebsiteURL = URL(string: "https://zenche.top")!
-
 struct SettingsSheet: View {
     @ObservedObject var updater: UpdateController
-    let auth: AuthService
     @ObservedObject var desktopLayout: DesktopWorkspaceLayout
     @Binding var languageRaw: String
     @Binding var themeRaw: String
@@ -176,11 +173,6 @@ struct SettingsSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var showLogViewer = false
     @State private var logExportMessage: String?
-    @State private var activationCode = ""
-    @State private var activationStatus = ""
-    @State private var oldDeviceId = ""
-    @State private var oldActivationCode = ""
-    @State private var isRebindingActivation = false
 
     var body: some View {
         ScrollView {
@@ -194,7 +186,7 @@ struct SettingsSheet: View {
                         Text(updater.currentVersion)
                     }
                     .foregroundStyle(SettingsPalette.muted)
-                    RuntimeLocalizedText("通用、拍摄辅助、更新、诊断与支持。")
+                    RuntimeLocalizedText("通用、拍摄辅助、更新与诊断。")
                         .font(.system(size: TypeScale.body))
                         .foregroundStyle(SettingsPalette.muted)
                 }
@@ -232,43 +224,6 @@ struct SettingsSheet: View {
                 .fixedSize()
                 Button("完成") { dismiss() }
                     .buttonStyle(.plain)
-            }
-
-            // W13-c：账号区（邮箱 + 退出登录；登出后回登录墙）
-            settingsCard {
-                HStack(alignment: .top, spacing: SpaceToken.s12) {
-                    settingIcon("person.crop.circle.fill", color: SettingsPalette.cobalt)
-                    VStack(alignment: .leading, spacing: SpaceToken.s4) {
-                        RuntimeLocalizedText("当前账号")
-                            .font(.system(size: TypeScale.emphasis, weight: .semibold))
-                        Text(auth.account?.email ?? "未登录")
-                            .font(.system(size: TypeScale.title, weight: .bold))
-                            .foregroundStyle(SettingsPalette.ink)
-                            .textSelection(.enabled)
-                    }
-                    Spacer()
-                }
-
-                Divider()
-
-                Button(role: .destructive) {
-                    Task {
-                        await auth.logout()
-                        dismiss()
-                    }
-                } label: {
-                    Label("退出登录", systemImage: "rectangle.portrait.and.arrow.right")
-                        .font(.system(size: TypeScale.body, weight: .semibold))
-                        .foregroundStyle(SettingsPalette.support)
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 36)
-                }
-                .buttonStyle(.plain)
-
-                RuntimeLocalizedText("退出后将清除本机登录令牌，需重新登录才能使用全部功能。")
-                    .font(.system(size: TypeScale.caption))
-                    .foregroundStyle(SettingsPalette.muted)
-                    .fixedSize(horizontal: false, vertical: true)
             }
 
             settingsCard {
@@ -551,100 +506,7 @@ struct SettingsSheet: View {
                 }
             }
 
-            settingsCard {
-                HStack(alignment: .top, spacing: SpaceToken.s12) {
-                    settingIcon("key.fill", color: SettingsPalette.cobalt)
-                    VStack(alignment: .leading, spacing: SpaceToken.s4) {
-                        Text("AI 功能激活").font(.system(size: TypeScale.title, weight: .bold))
-                        Text("AI 修图与生图功能需购买激活码解锁。每个激活码可使用 100 次，绑定当前设备。")
-                            .font(.system(size: TypeScale.body)).foregroundStyle(SettingsPalette.muted).fixedSize(horizontal: false, vertical: true)
-                        if ActivationManager.isActivated {
-                            Text("状态：已激活 ✓ · 剩余 \(ActivationManager.remainingUsage) 次")
-                                .font(.system(size: TypeScale.body, weight: .semibold)).foregroundStyle(Color.green)
-                        }
-                    }
-                    Spacer()
-                }
-                Divider()
-                VStack(alignment: .leading, spacing: SpaceToken.s8) {
-                    Button {
-                        NSWorkspace.shared.open(zencheWebsiteURL)
-                    } label: {
-                        Label("前往官网兑换密钥", systemImage: "globe")
-                            .font(.system(size: TypeScale.body, weight: .semibold))
-                            .frame(maxWidth: .infinity)
-                            .frame(height: 38)
-                    }
-                    .buttonStyle(.borderedProminent)
 
-                    Text("复制设备 ID 后，前往 zenche.top 使用兑换码兑换绑定当前设备的激活密钥。")
-                        .font(.system(size: TypeScale.caption))
-                        .foregroundStyle(SettingsPalette.muted)
-                        .fixedSize(horizontal: false, vertical: true)
-
-                    Text("兑换码仅用于 AI 云服务次数，帧澈本体保持免费开源。")
-                        .font(.system(size: TypeScale.caption))
-                        .foregroundStyle(SettingsPalette.muted)
-                }
-                Divider()
-                VStack(alignment: .leading, spacing: SpaceToken.s8) {
-                    HStack(spacing: SpaceToken.s8) {
-                        Text("我的设备 ID").font(.system(size: TypeScale.body, weight: .semibold))
-                        Spacer()
-                        Button("复制") {
-                            NSPasteboard.general.clearContents()
-                            NSPasteboard.general.setString(ActivationManager.deviceId, forType: .string)
-                            activationStatus = "设备 ID 已复制，可前往官网兑换密钥"
-                        }
-                        .buttonStyle(.plain)
-                        .font(.system(size: TypeScale.caption, weight: .semibold))
-                        .foregroundStyle(SettingsPalette.cobalt)
-                    }
-                    Text(ActivationManager.deviceId)
-                        .font(.system(size: TypeScale.caption, design: .monospaced))
-                        .foregroundStyle(SettingsPalette.muted)
-                        .textSelection(.enabled)
-                    Text("每个激活密钥绑定当前设备，请复制上面的设备 ID 并前往官网兑换。")
-                        .font(.system(size: TypeScale.caption))
-                        .foregroundStyle(SettingsPalette.muted)
-                }
-                Divider()
-                VStack(alignment: .leading, spacing: SpaceToken.s8) {
-                    Text("激活码").font(.system(size: TypeScale.body, weight: .semibold))
-                    TextField("输入激活码", text: $activationCode).textFieldStyle(.roundedBorder)
-                }
-                HStack(spacing: SpaceToken.s8) {
-                    Spacer()
-                    if !activationStatus.isEmpty { Text(activationStatus).font(.system(size: TypeScale.caption)).foregroundStyle(SettingsPalette.muted) }
-                    actionButton("购买激活码") { NSWorkspace.shared.open(URL(string: "https://www.ifdian.net/a/Tauber")!) }
-                    actionButton("激活", primary: true) {
-                        let c = activationCode.trimmingCharacters(in: .whitespacesAndNewlines)
-                        guard !c.isEmpty else { activationStatus = "请输入激活码"; return }
-                        activationStatus = ActivationManager.verifyAndActivate(code: c) ? "激活成功！AI 功能已解锁" : "激活码无效或已过期"
-                        if activationStatus.hasPrefix("激活成功") { activationCode = "" }
-                    }
-                }
-                Divider()
-                VStack(alignment: .leading, spacing: SpaceToken.s8) {
-                    Text("恢复设备码")
-                        .font(.system(size: TypeScale.body, weight: .semibold))
-                    TextField("旧设备 ID", text: $oldDeviceId)
-                        .textFieldStyle(.roundedBorder)
-                    SecureField("旧激活码", text: $oldActivationCode)
-                        .textFieldStyle(.roundedBorder)
-                    Text("恢复成功后，AI 权益和剩余次数将迁移到当前设备；旧设备绑定会永久失效。")
-                        .font(.system(size: TypeScale.caption))
-                        .foregroundStyle(SettingsPalette.muted)
-                        .fixedSize(horizontal: false, vertical: true)
-                    actionButton(
-                        isRebindingActivation ? "正在迁移…" : "恢复到当前设备",
-                        primary: false
-                    ) {
-                        Task { await restoreDeviceBinding() }
-                    }
-                    .disabled(isRebindingActivation)
-                }
-            }
 
 
 
@@ -678,60 +540,7 @@ struct SettingsSheet: View {
         }
     }
 
-    @MainActor
-    private func restoreDeviceBinding() async {
-        let locale = Locale(identifier: languageRaw)
-        let oldId = oldDeviceId.trimmingCharacters(in: .whitespacesAndNewlines)
-        let oldCode = oldActivationCode.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !oldId.isEmpty, !oldCode.isEmpty else {
-            activationStatus = RuntimeLocalization.text(
-                "请输入旧设备 ID 和旧激活码",
-                locale: locale
-            )
-            return
-        }
-        guard ActivationManager.verify(code: oldCode, deviceId: oldId) else {
-            activationStatus = RuntimeLocalization.text(
-                "旧设备 ID 与旧激活码不匹配或已过期",
-                locale: locale
-            )
-            return
-        }
 
-        isRebindingActivation = true
-        activationStatus = RuntimeLocalization.text("正在迁移…", locale: locale)
-        defer { isRebindingActivation = false }
-        do {
-            let result = try await AiRebindService.rebind(
-                oldCode: oldCode,
-                oldDeviceId: oldId,
-                newDeviceId: ActivationManager.deviceId
-            )
-            guard ActivationManager.verify(
-                code: result.newCode,
-                deviceId: ActivationManager.deviceId
-            ) else {
-                activationStatus = RuntimeLocalization.text(
-                    "服务器返回的新激活码验证失败，未修改本机数据",
-                    locale: locale
-                )
-                return
-            }
-            ActivationManager.storeVerifiedActivation(
-                code: result.newCode,
-                remaining: result.remaining
-            )
-            oldDeviceId = ""
-            oldActivationCode = ""
-            activationStatus = RuntimeLocalization.text(
-                "设备码恢复成功，AI 权益已迁移到当前设备",
-                locale: locale
-            )
-        } catch {
-            let prefix = RuntimeLocalization.text("设备码恢复失败：", locale: locale)
-            activationStatus = prefix + error.localizedDescription
-        }
-    }
 
     private func themeButton(_ mode: ThemeMode) -> some View {
         let selected = mode.rawValue == themeRaw

@@ -2761,12 +2761,10 @@ private final class CameraModel: ObservableObject {
     }
     private let externalRecordingLifecycleLock = NSLock()
     private var externalRecordingOperation: ExternalRecordingOperation?
-    private var authSensitiveStateClosed = false
     let localCamera = LocalCameraService()
     let wifiCamera = WifiCameraService()
     let bluetoothRemote = BluetoothRemoteService()
     let locationTagging = LocationTaggingService()
-    let auth = AuthService()
     let nikonOfficialSDK = NikonOfficialSDKService()
     let sonyOfficialSDK = SonyOfficialSDKService.shared
     private let logger = DiagnosticLogger.shared
@@ -4554,7 +4552,7 @@ private final class CameraModel: ObservableObject {
             detail = "已替换原图 · \(destination.lastPathComponent)"
             logger.info(
                 "editor",
-                "AI 修图已原子替换原图；文件=\(destination.lastPathComponent)"
+                "编辑结果已原子替换原图；文件=\(destination.lastPathComponent)"
             )
             return destination
         } catch {
@@ -5296,10 +5294,8 @@ private final class CameraModel: ObservableObject {
         }
     }
 
-    func closeAuthSensitiveState() {
-        guard !authSensitiveStateClosed else { return }
-        authSensitiveStateClosed = true
-        logger.info("auth", "正在清理账号关联的设备与传输状态")
+    func shutdown() {
+        logger.info("app", "正在停止相机与传输服务")
         if shootingTaskRunning {
             cancelShootingTask()
         }
@@ -5312,17 +5308,6 @@ private final class CameraModel: ObservableObject {
         bluetoothRemote.stop()
         locationTagging.setEnabled(false)
         camera.disconnect()
-    }
-
-    func prepareSignedInState() {
-        authSensitiveStateClosed = false
-    }
-
-    func shutdown() {
-        logger.info("app", "正在停止相机与传输服务")
-        // 终止阶段始终再执行一次，覆盖此前登出清理中的瞬时失败。
-        authSensitiveStateClosed = false
-        closeAuthSensitiveState()
     }
 }
 
@@ -10455,474 +10440,8 @@ private enum EditorAdjustmentSection: String, CaseIterable, Identifiable {
     case detail = "细节"
     case effects = "效果"
     case geometry = "几何"
-    case aiTools = "AI 工具"
 
     var id: String { rawValue }
-}
-
-/// fig2 工具条图标：16x16 视口线性单色描边几何，五端同一套坐标（与
-/// Windows XAML Geometry 逐点一致），仅描边；颜色由调用方注入，随按钮
-/// 选中态联动（未选中 EDITOR_LABEL 灰 / 选中 EDITOR_ACCENT 橙）。
-private enum EditorToolIcon {
-    case colorWheel, curve, mask, geometry, ai
-}
-
-private struct EditorToolIconShape: Shape {
-    let icon: EditorToolIcon
-
-    func path(in rect: CGRect) -> Path {
-        var path = Path()
-        switch icon {
-        case .colorWheel:
-            path.addEllipse(in: CGRect(x: 1.5, y: 1.5, width: 13, height: 13))
-            path.move(to: CGPoint(x: 8, y: 8))
-            path.addLine(to: CGPoint(x: 14, y: 8))
-            path.move(to: CGPoint(x: 8, y: 8))
-            path.addLine(to: CGPoint(x: 5, y: 2.8))
-            path.move(to: CGPoint(x: 8, y: 8))
-            path.addLine(to: CGPoint(x: 5, y: 13.2))
-            path.addEllipse(in: CGRect(x: 7.3, y: 7.3, width: 1.4, height: 1.4))
-        case .curve:
-            path.move(to: CGPoint(x: 2, y: 13))
-            path.addCurve(
-                to: CGPoint(x: 9, y: 5),
-                control1: CGPoint(x: 4.5, y: 11.5),
-                control2: CGPoint(x: 5.5, y: 5.5)
-            )
-            path.addCurve(
-                to: CGPoint(x: 14, y: 3.5),
-                control1: CGPoint(x: 11.5, y: 4.6),
-                control2: CGPoint(x: 12.5, y: 6.5)
-            )
-            path.addRect(CGRect(x: 8.2, y: 4.6, width: 1.6, height: 1.6))
-            path.addRect(CGRect(x: 12.6, y: 6.6, width: 1.6, height: 1.6))
-        case .mask:
-            path.addRoundedRect(
-                in: CGRect(x: 2, y: 2, width: 12, height: 12),
-                cornerSize: CGSize(width: 1, height: 1)
-            )
-            path.addEllipse(in: CGRect(x: 5.5, y: 5.5, width: 5, height: 5))
-        case .geometry:
-            path.move(to: CGPoint(x: 3, y: 9.5))
-            path.addLine(to: CGPoint(x: 7, y: 4))
-            path.addLine(to: CGPoint(x: 11, y: 9.5))
-            path.closeSubpath()
-            path.addEllipse(in: CGRect(x: 10.5, y: 3.7, width: 3, height: 3))
-            path.addRect(CGRect(x: 3, y: 11.5, width: 10, height: 2.5))
-        case .ai:
-            path.move(to: CGPoint(x: 8, y: 2))
-            path.addLine(to: CGPoint(x: 9.3, y: 6.7))
-            path.addLine(to: CGPoint(x: 14, y: 8))
-            path.addLine(to: CGPoint(x: 9.3, y: 9.3))
-            path.addLine(to: CGPoint(x: 8, y: 14))
-            path.addLine(to: CGPoint(x: 6.7, y: 9.3))
-            path.addLine(to: CGPoint(x: 2, y: 8))
-            path.addLine(to: CGPoint(x: 6.7, y: 6.7))
-            path.closeSubpath()
-        }
-        let scale = min(rect.width, rect.height) / 16
-        return path.applying(CGAffineTransform(scaleX: scale, y: scale))
-    }
-}
-
-private enum AiImageMode: String, CaseIterable, Identifiable {
-    case edit = "AI 修图"
-    case generate = "AI 生图"
-    var id: String { rawValue }
-}
-
-private enum AiAspectRatio: String, CaseIterable, Identifiable {
-    case square = "1:1"; case landscape = "16:9"; case portrait = "9:16"
-    case fourThree = "4:3"; case threeTwo = "3:2"
-    var id: String { rawValue }
-    var size: String {
-        switch self {
-        case .square: return "1024x1024"
-        case .landscape: return "1792x1024"
-        case .portrait: return "1024x1792"
-        case .fourThree: return "1365x1024"
-        case .threeTwo: return "1536x1024"
-        }
-    }
-}
-
-private enum AiResolution: String, CaseIterable, Identifiable {
-    case k1 = "1K"; case k2 = "2K"; case k4 = "4K"
-    var id: String { rawValue }
-}
-
-final class ActivationManager {
-    private static let activatedKey = "ai_activated"
-    private static let deviceIdKey = "ai_device_id"
-    private static let deviceIdKeychainService = "com.tauber.nikonlink.ai-device-id"
-    private static let deviceIdKeychainAccount = "ai_device_id"
-    private static let usageCountKey = "ai_usage_count"
-    private static let serverRemainingKey = "ai_server_remaining"
-    private static let activationStateKey = "ai_verified_activation_state"
-    private static let maxUsage = 100
-    private static let stableDeviceId: String = {
-        if let existing = UserDefaults.standard.string(forKey: deviceIdKey),
-           !existing.isEmpty {
-            saveDeviceIdToKeychain(existing)
-            return existing
-        }
-        if let existing = loadDeviceIdFromKeychain(), !existing.isEmpty {
-            UserDefaults.standard.set(existing, forKey: deviceIdKey)
-            return existing
-        }
-        let platform = IOServiceGetMatchingService(
-            kIOMainPortDefault,
-            IOServiceMatching("IOPlatformExpertDevice")
-        )
-        defer { IOObjectRelease(platform) }
-        let serial = IORegistryEntryCreateCFProperty(
-            platform,
-            kIOPlatformSerialNumberKey as CFString,
-            kCFAllocatorDefault,
-            0
-        )?.takeRetainedValue() as? String
-        let id = serial ?? UUID().uuidString
-        UserDefaults.standard.set(id, forKey: deviceIdKey)
-        saveDeviceIdToKeychain(id)
-        return id
-    }()
-
-    static var isActivated: Bool {
-        if let state = UserDefaults.standard.dictionary(forKey: activationStateKey),
-           let remaining = state["remaining"] as? Int,
-           let code = state["code"] as? String,
-           let boundDeviceId = state["deviceId"] as? String {
-            return !code.isEmpty && boundDeviceId == deviceId && remaining > 0
-        }
-        guard UserDefaults.standard.bool(forKey: activatedKey) else { return false }
-        return remainingUsage > 0
-    }
-
-    static var remainingUsage: Int {
-        if let state = UserDefaults.standard.dictionary(forKey: activationStateKey),
-           let remaining = state["remaining"] as? Int {
-            return max(0, min(maxUsage, remaining))
-        }
-        if let server = UserDefaults.standard.object(forKey: serverRemainingKey) as? Int {
-            return max(0, min(maxUsage, server))
-        }
-        return max(0, maxUsage - UserDefaults.standard.integer(forKey: usageCountKey))
-    }
-
-    static func updateServerRemaining(_ remaining: Int) {
-        let bounded = max(0, min(maxUsage, remaining))
-        let defaults = UserDefaults.standard
-        if var state = defaults.dictionary(forKey: activationStateKey) {
-            state["remaining"] = bounded
-            state["activated"] = bounded > 0
-            defaults.set(state, forKey: activationStateKey)
-        }
-        defaults.set(bounded, forKey: serverRemainingKey)
-        if bounded <= 0 { defaults.set(false, forKey: activatedKey) }
-    }
-
-    static func recordUsageFallback() {
-        let c = UserDefaults.standard.integer(forKey: usageCountKey) + 1
-        UserDefaults.standard.set(c, forKey: usageCountKey)
-        if let server = UserDefaults.standard.object(forKey: serverRemainingKey) as? Int {
-            updateServerRemaining(server - 1)
-        }
-        if c >= maxUsage { UserDefaults.standard.set(false, forKey: activatedKey) }
-    }
-
-    static var deviceId: String {
-        stableDeviceId
-    }
-
-    static func verify(code: String, deviceId: String) -> Bool {
-        let t = code.trimmingCharacters(in: .whitespacesAndNewlines)
-        let did = deviceId.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !t.isEmpty, !did.isEmpty else { return false }
-        let parts = t.components(separatedBy: "-")
-        guard parts.count >= 4, parts[0] == "ZENCHE", parts[1] == "AI" else { return false }
-        let exp = parts.last ?? "19700101"
-        let df = DateFormatter()
-        df.locale = Locale(identifier: "en_US_POSIX")
-        df.dateFormat = "yyyyMMdd"
-        df.isLenient = false
-        guard exp.count == 8,
-              let ed = df.date(from: exp),
-              df.string(from: ed) == exp,
-              Calendar.current.startOfDay(for: ed) >= Calendar.current.startOfDay(for: Date())
-        else { return false }
-        let sigPart = parts[2..<(parts.count - 1)].joined(separator: "-")
-        guard let sig = Data(base64Encoded: sigPart),
-              let pk = publicKey else { return false }
-        let payload = "\(did):\(exp):a1b2c3d4e5f6"
-        guard let pdata = payload.data(using: .utf8) else { return false }
-        var err: Unmanaged<CFError>?
-        return SecKeyVerifySignature(
-            pk,
-            .rsaSignatureMessagePKCS1v15SHA256,
-            pdata as CFData,
-            sig as CFData,
-            &err
-        )
-    }
-
-    static func verifyAndActivate(code: String) -> Bool {
-        let t = code.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard verify(code: t, deviceId: deviceId) else { return false }
-        storeVerifiedActivation(code: t, remaining: maxUsage)
-        return true
-    }
-
-    static func storeVerifiedActivation(code: String, remaining: Int) {
-        let bounded = max(0, min(maxUsage, remaining))
-        let defaults = UserDefaults.standard
-        // Replace the authoritative state with one property-list write, then
-        // mirror legacy keys for compatibility with earlier releases.
-        defaults.set([
-            "code": code.trimmingCharacters(in: .whitespacesAndNewlines),
-            "deviceId": deviceId,
-            "remaining": bounded,
-            "activated": bounded > 0
-        ], forKey: activationStateKey)
-        defaults.set(code.trimmingCharacters(in: .whitespacesAndNewlines), forKey: "ai_activation_code")
-        defaults.set(deviceId, forKey: deviceIdKey)
-        defaults.set(maxUsage - bounded, forKey: usageCountKey)
-        defaults.set(bounded, forKey: serverRemainingKey)
-        defaults.set(bounded > 0, forKey: activatedKey)
-    }
-
-    static var savedCode: String? {
-        if let state = UserDefaults.standard.dictionary(forKey: activationStateKey),
-           let code = state["code"] as? String,
-           !code.isEmpty {
-            return code
-        }
-        return UserDefaults.standard.string(forKey: "ai_activation_code")
-    }
-
-    private static func loadDeviceIdFromKeychain() -> String? {
-        let query: [String: Any] = [
-            kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: deviceIdKeychainService,
-            kSecAttrAccount as String: deviceIdKeychainAccount,
-            kSecReturnData as String: true,
-            kSecMatchLimit as String: kSecMatchLimitOne
-        ]
-        var item: CFTypeRef?
-        guard SecItemCopyMatching(query as CFDictionary, &item) == errSecSuccess,
-              let data = item as? Data
-        else { return nil }
-        return String(data: data, encoding: .utf8)
-    }
-
-    private static func saveDeviceIdToKeychain(_ id: String) {
-        let query: [String: Any] = [
-            kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: deviceIdKeychainService,
-            kSecAttrAccount as String: deviceIdKeychainAccount
-        ]
-        let data = Data(id.utf8)
-        if SecItemUpdate(
-            query as CFDictionary,
-            [kSecValueData as String: data] as CFDictionary
-        ) == errSecItemNotFound {
-            var item = query
-            item[kSecValueData as String] = data
-            item[kSecAttrAccessible as String] =
-                kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
-            SecItemAdd(item as CFDictionary, nil)
-        }
-    }
-
-    private static var publicKey: SecKey? {
-        let k = [
-            "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAngqgOi5fjajCPusMNsfB",
-            "FdMmWyzAGArL5bA+JK/uW+Md/YDtGvXjgSodev7VOQ9SPWqHUYA+XTpdyeCA+weL",
-            "32JhFf+8+a28DjIp7RMv962m1qXJLtcdFbiBjWGDWF+itDJGUgR5OQbxV8xDd/kj",
-            "c1ZT5ft7r2KwECUvwjKr9SAOWGJPK9oNmo9u2kW/6PbjpSEIhDH88FYloNWxpmdW",
-            "XoQ2YYAfd5sKc0CNcBFdu2oEFGFHeUufbhgkZWtDPCS299W4TuWyTDfWPx4+Raap",
-            "bcVF9RfFPa1uI7MpyrOqrGgSnuSC7HxY/B+NXm5rt4p3ZRaOzyKBiZEQ8Sg0XpKI",
-            "3wIDAQAB"
-        ].joined()
-        guard let d = Data(base64Encoded: k) else { return nil }
-        let a: [String: Any] = [
-            kSecAttrKeyClass as String: kSecAttrKeyClassPublic,
-            kSecAttrKeyType as String: kSecAttrKeyTypeRSA,
-            kSecAttrKeySizeInBits as String: 2048
-        ]
-        return SecKeyCreateWithData(d as CFData, a as CFDictionary, nil)
-    }
-}
-
-enum AiRebindError: LocalizedError {
-    case invalidEndpoint
-    case responseTooLarge
-    case malformedResponse
-    case server(Int, String?)
-
-    var errorDescription: String? {
-        switch self {
-        case .invalidEndpoint: return "设备码恢复地址无效"
-        case .responseTooLarge: return "设备码恢复响应过大"
-        case .malformedResponse: return "设备码恢复响应无效"
-        case .server(let status, let message):
-            if let message, !message.isEmpty { return message }
-            return "设备码恢复服务返回错误（\(status)）"
-        }
-    }
-}
-
-enum AiRebindService {
-    private static let endpoint = URL(string: "https://zenche.top/api/v1/ai/rebind")
-    private static let maximumResponseBytes = 64 * 1024
-
-    struct Result {
-        let newCode: String
-        let remaining: Int
-    }
-
-    static func rebind(
-        oldCode: String,
-        oldDeviceId: String,
-        newDeviceId: String
-    ) async throws -> Result {
-        guard let endpoint else { throw AiRebindError.invalidEndpoint }
-        let payload: [String: String] = [
-            "activationCode": oldCode,
-            "oldDeviceId": oldDeviceId,
-            "newDeviceId": newDeviceId
-        ]
-        var request = URLRequest(url: endpoint)
-        request.httpMethod = "POST"
-        request.timeoutInterval = 30
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.httpBody = try JSONSerialization.data(withJSONObject: payload)
-        let (bytes, response) = try await URLSession.shared.bytes(for: request)
-        var data = Data()
-        data.reserveCapacity(4096)
-        for try await byte in bytes {
-            guard data.count < maximumResponseBytes else {
-                throw AiRebindError.responseTooLarge
-            }
-            data.append(byte)
-        }
-        guard let http = response as? HTTPURLResponse else {
-            throw AiRebindError.malformedResponse
-        }
-        let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
-        guard (200..<300).contains(http.statusCode) else {
-            throw AiRebindError.server(http.statusCode, object?["error"] as? String)
-        }
-        guard let newCode = object?["newCode"] as? String,
-              !newCode.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-              let remaining = object?["remaining"] as? Int,
-              (0...100).contains(remaining)
-        else { throw AiRebindError.malformedResponse }
-        return Result(
-            newCode: newCode.trimmingCharacters(in: .whitespacesAndNewlines),
-            remaining: remaining
-        )
-    }
-}
-
-private final class AiImageService {
-    private static let defaultServer = "https://zenche.top/api"
-    private static let legacyServer = "http://101.34.255.115:8787"
-
-    static var serverURL: String {
-        let configured = UserDefaults.standard.string(forKey: "aiServerURL")?
-            .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        var normalized = configured
-        while normalized.hasSuffix("/") {
-            normalized.removeLast()
-        }
-        if normalized.isEmpty || normalized == legacyServer {
-            return defaultServer
-        }
-        return normalized
-    }
-
-    struct Request: Encodable {
-        let activationCode: String
-        let deviceId: String
-        let prompt: String
-        let size: String
-        var image: String?
-    }
-
-    struct ImageData: Decodable { let b64_json: String?; let url: String? }
-    struct ResponseData: Decodable { let data: [ImageData] }
-    struct Result {
-        let data: Data
-        let remainingUsage: Int?
-    }
-
-    func generate(
-        prompt: String,
-        sourceImageData: Data?,
-        sourceFilename: String?,
-        size: String,
-        activationCode: String,
-        deviceId: String
-    ) async throws -> Result {
-        let base = Self.serverURL.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard let url = URL(string: base + "/v1/ai") else { throw AiServiceError.invalidEndpoint }
-        var req = Request(activationCode: activationCode, deviceId: deviceId, prompt: prompt, size: size)
-        if let src = sourceImageData, !src.isEmpty {
-            let ext = (sourceFilename as NSString?)?.pathExtension.lowercased() ?? "jpg"
-            let mime: String
-            switch ext {
-            case "png": mime = "image/png"
-            case "heic", "heif": mime = "image/heic"
-            case "tif", "tiff": mime = "image/tiff"
-            case "bmp": mime = "image/bmp"
-            default: mime = "image/jpeg"
-            }
-            req.image = "data:\(mime);base64,\(src.base64EncodedString())"
-        }
-        var r = URLRequest(url: url); r.httpMethod = "POST"
-        r.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        r.timeoutInterval = 300
-        // W13-c：登录墙下 AI 激活请求带上会话令牌，服务端记录 账号↔设备↔激活码 三元组；
-        // 无令牌（存量流程/异常态）不影响既有请求。
-        if url.scheme?.lowercased() == "https",
-           let token = AuthTokenStore.readToken() {
-            r.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
-        }
-        r.httpBody = try JSONEncoder().encode(req)
-        let (data, resp) = try await URLSession.shared.data(for: r)
-        guard let hr = resp as? HTTPURLResponse else { throw AiServiceError.networkError }
-        guard (200..<300).contains(hr.statusCode) else {
-            if hr.statusCode == 403 { throw AiServiceError.invalidActivation }
-            if hr.statusCode == 502 { throw AiServiceError.aiServiceUnavailable }
-            throw AiServiceError.serverError(hr.statusCode, "")
-        }
-        let result = try JSONDecoder().decode(ResponseData.self, from: data)
-        guard let first = result.data.first else { throw AiServiceError.noImageReturned }
-        let remaining = hr.value(forHTTPHeaderField: "X-ZENCHE-Remaining").flatMap(Int.init)
-        if let b64 = first.b64_json, let img = Data(base64Encoded: b64) {
-            return Result(data: img, remainingUsage: remaining)
-        }
-        if let u = first.url, let url = URL(string: u) {
-            let (d, _) = try await URLSession.shared.data(from: url)
-            return Result(data: d, remainingUsage: remaining)
-        }
-        throw AiServiceError.noImageReturned
-    }
-}
-
-enum AiServiceError: LocalizedError {
-    case missingActivation, invalidActivation, invalidEndpoint, networkError, serverError(Int, String), aiServiceUnavailable, noImageReturned
-    var errorDescription: String? {
-        switch self {
-        case .missingActivation: return "请先在设置中输入激活码解锁 AI 功能"
-        case .invalidActivation: return "激活码无效/过期/次数用完"
-        case .invalidEndpoint: return "AI 服务器地址无效"
-        case .networkError: return "网络连接失败，请检查网络后重试"
-        case .serverError(let c, _): return "AI 服务返回错误（\(c)），请稍后重试"
-        case .aiServiceUnavailable: return "AI 服务暂时不可用"
-        case .noImageReturned: return "AI 未返回有效图片，请调整提示词后重试"
-        }
-    }
 }
 
 private enum EditorCropRatio: String, CaseIterable, Identifiable {
@@ -10953,31 +10472,6 @@ private enum EditorPreset: String, CaseIterable, Identifiable {
     case monochrome = "高反差黑白"
 
     var id: String { rawValue }
-}
-
-private struct EditorAIAnalysis {
-    let meanLuma: Double
-    let contrast: Double
-    let shadowRatio: Double
-    let highlightRatio: Double
-    let saturation: Double
-    let red: Double
-    let green: Double
-    let blue: Double
-    let detail: Double
-
-    var summaryKey: String {
-        if meanLuma < 0.38 {
-            return "检测到画面偏暗，已提亮阴影并保护高光"
-        }
-        if meanLuma > 0.64 || highlightRatio > 0.08 {
-            return "检测到画面偏亮，已回收高光并恢复层次"
-        }
-        if contrast < 0.16 {
-            return "检测到动态范围偏平，已增强层次与色彩"
-        }
-        return "曝光均衡，已优化色彩与细节"
-    }
 }
 
 private struct EditorCurvePoint: Equatable {
@@ -11306,38 +10800,7 @@ private struct ProfessionalEditSettings {
         }
     }
 
-    mutating func applyAI(
-        _ analysis: EditorAIAnalysis,
-        intensity: Double
-    ) {
-        resetTone()
-        let amount = max(0.35, min(1, intensity))
-        exposure = max(
-            -0.8,
-            min(0.8, log2(0.48 / max(0.08, analysis.meanLuma)) * 0.68)
-        ) * amount
-        contrast = max(-8, min(24, (0.20 - analysis.contrast) * 130)) * amount
-        highlights = -max(
-            6,
-            min(48, analysis.highlightRatio * 360 + max(0, analysis.meanLuma - 0.55) * 70)
-        ) * amount
-        shadows = max(
-            6,
-            min(46, analysis.shadowRatio * 330 + max(0, 0.44 - analysis.meanLuma) * 75)
-        ) * amount
-        whites = max(-8, min(14, (0.58 - analysis.meanLuma) * 28)) * amount
-        blacks = -max(4, min(18, (0.21 - analysis.contrast) * 55 + 5)) * amount
-        temperature = max(-18, min(18, (analysis.blue - analysis.red) * 95)) * amount
-        let greenExcess = analysis.green - (analysis.red + analysis.blue) / 2
-        tint = max(-14, min(14, greenExcess * 85)) * amount
-        vibrance = max(4, min(26, (0.30 - analysis.saturation) * 95 + 6)) * amount
-        saturation = max(-4, min(8, (0.22 - analysis.saturation) * 28)) * amount
-        texture = max(4, min(16, (0.075 - analysis.detail) * 170 + 7)) * amount
-        clarity = max(3, min(18, (0.19 - analysis.contrast) * 70 + 6)) * amount
-        sharpening = max(14, min(34, (0.08 - analysis.detail) * 210 + 20)) * amount
-        noiseReduction = max(6, min(30, analysis.shadowRatio * 120 + max(0, 0.38 - analysis.meanLuma) * 42 + 6)) * amount
-        dehaze = max(0, min(16, (0.18 - analysis.contrast) * 75)) * amount
-    }
+
 }
 
 private struct ResolveEditorWorkbench<
@@ -11571,39 +11034,17 @@ private struct ImageEditorView: View {
     @StateObject private var branchStore = MacLibraryBranchStore()
     @State private var selectedPhotoURL: URL?
     @State private var selectedSection = EditorAdjustmentSection.light
-    @State private var lastProfessionalSection = EditorAdjustmentSection.light
     @State private var settings = ProfessionalEditSettings()
     @State private var selectedPreset = EditorPreset.original
     @State private var selectedNikonCloudPresetID: String?
     @State private var showingOriginal = false
     @State private var status = "请选择文件库中的照片"
     @State private var isSaving = false
-    @State private var aiIntensity = 0.72
-    @State private var aiSummaryKey = "等待分析当前照片"
-    @State private var settingsBeforeAI: ProfessionalEditSettings?
-    @State private var aiAnalysis: EditorAIAnalysis?
-    @State private var copiedAISettings: ProfessionalEditSettings?
-    // E8 1.5.9: AI 批量应用（本地渲染，0 服务器消耗）——队列状态。
-    @State private var batchApplying = false
-    @State private var batchProgress = 0
-    @State private var batchTotal = 0
-    @State private var batchSkipped = 0
-    @State private var batchCancelled = false
-    @State private var batchTask: Task<Void, Never>?
     @State private var activeCurvePoint: Int?
     @State private var activeMaskStrokeID: UUID?
     @State private var suppressPresetApply = false
     @State private var pickerArmed = false
     private let context = CIContext()
-    @State private var aiMode = AiImageMode.edit
-    @State private var aiPrompt = ""
-    @State private var aiManualPrompt = ""
-    @State private var aiSelectedPresets: Set<String> = []
-    @State private var aiRatio = AiAspectRatio.square
-    @State private var aiResolution = AiResolution.k1
-    @State private var aiResultImage: NSImage?
-    @State private var aiIsGenerating = false
-    private let aiService = AiImageService()
 
     private var photos: [PhotoRecord] {
         model.photos.filter {
@@ -11734,9 +11175,7 @@ private struct ImageEditorView: View {
     var body: some View {
         VStack(spacing: SpaceToken.s0) {
             editorHeader
-            if selectedSection != .aiTools {
-                nikonCloudPreviewNotice
-            }
+            nikonCloudPreviewNotice
             GeometryReader { geometry in
                 // Preview and scope share one bounded render per SwiftUI pass.
                 // Full-resolution rendering is reserved for export.
@@ -11797,7 +11236,7 @@ private struct ImageEditorView: View {
                         EditorScopeDock(
                             traces: editorScopeTraces(for: displayImage),
                             hasSource: selectedPhoto != nil,
-                            metrics: editorScopeMetrics
+                            metrics: nil
                         )
                         .frame(width: bottomToolsWidth)
                     }
@@ -11819,7 +11258,6 @@ private struct ImageEditorView: View {
             selectInitialPhoto()
         }
         .onChange(of: selectedPhotoURL) {
-            aiResultImage = nil
             resetAdjustments()
             status = selectedPhoto == nil
                 ? "请选择文件库中的照片"
@@ -11832,21 +11270,16 @@ private struct ImageEditorView: View {
         VStack(spacing: SpaceToken.s0) {
             HStack(alignment: .center, spacing: SpaceToken.s12) {
                 VStack(alignment: .leading, spacing: SpaceToken.s4) {
-                    RuntimeLocalizedText(
-                        selectedSection == .aiTools ? "AI 工具" : "专业显影"
-                    )
+                    RuntimeLocalizedText("专业显影")
                         .font(.system(size: TypeScale.emphasis, weight: .bold))
                         .foregroundStyle(.white)
                     RuntimeLocalizedText(
-                        selectedSection == .aiTools
-                            ? "AI 云端修图与生图使用当前账号和设备激活权益。"
-                            : "分组调整光线、色彩、细节、效果与几何；始终保留原文件。"
+                        "分组调整光线、色彩、细节、效果与几何；始终保留原文件。"
                     )
                         .font(.system(size: TypeScale.caption))
                         .foregroundStyle(Palette.editorLabel)
                 }
                 Spacer()
-                editorToolStrip
             }
             .padding(.horizontal, SpaceToken.s16)
             .frame(minHeight: 52)
@@ -11857,14 +11290,9 @@ private struct ImageEditorView: View {
         .background(Palette.editorBg)
     }
 
-    /// RGB density traces computed from the current editor image — the same
-    /// source the preview renders (aiTools surfaces the AI result or original,
-    /// every other section the rendered edit). Empty when no image is selected.
+    /// RGB density traces computed from the current rendered edit.
     private var editorDisplayImage: NSImage? {
-        if selectedSection == .aiTools {
-            return aiResultImage ?? (aiMode == .edit ? selectedOriginalImage : nil)
-        }
-        return renderedImage(maxDimension: 2048)
+        renderedImage(maxDimension: 2048)
     }
 
     private func editorScopeTraces(for image: NSImage?) -> [MacScopeTrace] {
@@ -11877,208 +11305,9 @@ private struct ImageEditorView: View {
         ]
     }
 
-    /// Compact text form of the AI four metrics (mean luma / contrast /
-    /// saturation / detail), kept beside the RGB waveform so the analysis
-    /// readouts remain available on the editor page.
-    private var editorScopeMetrics: String? {
-        guard let aiAnalysis else { return nil }
-        func percent(_ value: Double) -> String {
-            "\(Int(max(0, min(1, value)) * 100))%"
-        }
-        return "曝光 \(percent(aiAnalysis.meanLuma)) · 动态 \(percent(aiAnalysis.contrast)) · 色彩 \(percent(aiAnalysis.saturation)) · 细节 \(percent(aiAnalysis.detail))"
-    }
 
-    private var aiToolsPanel: some View {
-        VStack(alignment: .leading, spacing: SpaceToken.s0) {
-            ScrollView {
-                VStack(alignment: .leading, spacing: SpaceToken.s16) {
-                    HStack(alignment: .center, spacing: SpaceToken.s8) {
-                        VStack(alignment: .leading, spacing: SpaceToken.s4) {
-                            Label("AI 创作", systemImage: "sparkles")
-                                .font(.system(size: TypeScale.emphasis, weight: .semibold))
-                            Text("AI 修图与生图均保存新文件")
-                                .font(.system(size: TypeScale.caption))
-                                .foregroundStyle(Palette.editorLabel)
-                        }
-                        Spacer()
-                        Text(ActivationManager.isActivated ? "已解锁 · 剩余 \(ActivationManager.remainingUsage) 次" : "需要激活")
-                            .font(.system(size: TypeScale.caption, weight: .semibold))
-                            .foregroundStyle(ActivationManager.isActivated ? Palette.positive : Palette.muted)
-                            .padding(.horizontal, SpaceToken.s8)
-                            .frame(minHeight: 26)
-                            .background(
-                                ActivationManager.isActivated ? Palette.positive.opacity(0.12) : Palette.paperSecondary,
-                                in: Capsule()
-                            )
-                    }
-                    HStack(spacing: SpaceToken.s8) {
-                        ForEach(AiImageMode.allCases) { mode in
-                            Button {
-                                aiMode = mode
-                                aiResultImage = nil
-                                composeAiPrompt()
-                            } label: {
-                                Label(mode.rawValue, systemImage: mode == .edit ? "wand.and.stars" : "photo.badge.plus")
-                                    .frame(maxWidth: .infinity)
-                            }
-                            .buttonStyle(NativeButtonStyle(primary: aiMode == mode))
-                        }
-                    }
-                    VStack(alignment: .leading, spacing: SpaceToken.s8) {
-                        Text("提示词").font(.system(size: TypeScale.body, weight: .semibold))
-                        ZStack(alignment: .topLeading) {
-                            if aiManualPrompt.isEmpty {
-                                Text(aiMode == .edit ? "输入修图描述…（可补充）" : "输入生图描述…（可补充）")
-                                    .font(.system(size: TypeScale.body))
-                                    .foregroundStyle(Palette.editorLabel)
-                                    .padding(.horizontal, SpaceToken.s8)
-                                    .padding(.vertical, SpaceToken.s8)
-                            }
-                            TextEditor(text: Binding(
-                                get: { aiManualPrompt },
-                                set: { aiManualPrompt = $0; composeAiPrompt() }
-                            ))
-                            .font(.system(size: TypeScale.body))
-                            .frame(height: 80)
-                            .scrollContentBackground(.hidden)
-                        }
-                        .frame(height: 80)
-                        .overlay { RoundedRectangle(cornerRadius: RadiusToken.r8).stroke(Palette.rule) }
-                    }
-                    VStack(alignment: .leading, spacing: SpaceToken.s8) {
-                        HStack {
-                            Text("可组合预设").font(.system(size: TypeScale.body, weight: .semibold)).foregroundStyle(Palette.editorLabel)
-                            Spacer()
-                            Button("清空") {
-                                aiSelectedPresets.removeAll()
-                                aiManualPrompt = ""
-                                composeAiPrompt()
-                            }.buttonStyle(NativeButtonStyle())
-                        }
-                        ForEach(aiModules, id: \.0) { module in
-                            Text(module.0).font(.system(size: TypeScale.caption, weight: .semibold)).foregroundStyle(Palette.editorLabel)
-                            ScrollView(.horizontal, showsIndicators: false) {
-                                HStack(spacing: SpaceToken.s8) {
-                                    ForEach(module.1, id: \.self) { value in
-                                        let key = "\(module.0):\(value)"
-                                        Button(value) {
-                                            let wasSelected = aiSelectedPresets.contains(key)
-                                            aiSelectedPresets = aiSelectedPresets.filter { !$0.hasPrefix("\(module.0):") }
-                                            if !wasSelected { aiSelectedPresets.insert(key) }
-                                            composeAiPrompt()
-                                        }
-                                        .buttonStyle(NativeButtonStyle(primary: aiSelectedPresets.contains(key)))
-                                        .frame(minHeight: 44)
-                                    }
-                                }
-                            }
-                        }
-                        Text("最终提示词：\(aiPrompt.isEmpty ? "—" : aiPrompt)")
-                            .font(.system(size: TypeScale.caption, design: .monospaced))
-                            .foregroundStyle(Palette.editorLabel)
-                            .lineLimit(3)
-                    }
-                    HStack(spacing: SpaceToken.s12) {
-                        VStack(alignment: .leading, spacing: SpaceToken.s4) {
-                            Text("宽高比").font(.system(size: TypeScale.caption)).foregroundStyle(Palette.editorLabel)
-                            Picker("宽高比", selection: $aiRatio) {
-                                ForEach(AiAspectRatio.allCases) { r in Text(r.rawValue).tag(r) }
-                            }.pickerStyle(.menu).frame(width: 110)
-                        }
-                        VStack(alignment: .leading, spacing: SpaceToken.s4) {
-                            Text("分辨率").font(.system(size: TypeScale.caption)).foregroundStyle(Palette.editorLabel)
-                            editorMenuPicker(
-                                current: aiResolution,
-                                options: AiResolution.allCases,
-                                display: { $0.rawValue },
-                                apply: { aiResolution = $0 }
-                            )
-                            .frame(width: 90)
-                        }
-                        Spacer()
-                    }
-                }
-                .padding(SpaceToken.s16)
-            }
-            Divider()
-            VStack(alignment: .leading, spacing: SpaceToken.s8) {
-                VStack(spacing: SpaceToken.s8) {
-                    Button { generateAi() } label: {
-                        Label(aiIsGenerating ? "正在生成…" : "生成图像", systemImage: "sparkles")
-                            .frame(maxWidth: .infinity)
-                    }
-                    .buttonStyle(NativeButtonStyle(primary: true))
-                    .disabled(aiPrompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || aiIsGenerating || (selectedPhoto == nil && aiMode == .edit))
-                    if aiResultImage != nil {
-                        HStack(spacing: SpaceToken.s8) {
-                            Button { saveAiResult() } label: {
-                                Label(isSaving ? "正在保存…" : "保存到文件库", systemImage: "square.and.arrow.down")
-                                    .frame(maxWidth: .infinity)
-                            }
-                            .buttonStyle(NativeButtonStyle(primary: true))
-                            .disabled(isSaving)
-                            Button { saveAiResultToLocal() } label: {
-                                Label(
-                                    LocalizedStringKey(
-                                        isSaving || model.localDownloadBusy
-                                            ? "正在保存…"
-                                            : "下载到本地"
-                                    ),
-                                    systemImage: "arrow.down.to.line"
-                                )
-                                    .frame(maxWidth: .infinity)
-                            }
-                            .buttonStyle(NativeButtonStyle())
-                            .disabled(isSaving || model.localDownloadBusy)
-                        }
-                    }
-                }
-                Text(aiIsGenerating ? "正在调用 AI 模型…" : status)
-                    .font(.system(size: TypeScale.caption, design: .monospaced))
-                    .foregroundStyle(Palette.editorLabel)
-                    .lineLimit(2)
-            }
-            .padding(SpaceToken.s12)
-            .background(Palette.editorBg)
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-    }
 
-    private var aiModules: [(String, [String])] {
-        var modules: [(String, [String])] = [
-            ("主体", ["人像主体", "产品主体", "建筑主体", "风光主体", "食物主体"]),
-            ("光线", ["柔和自然光", "电影感侧光", "金色时刻", "低调棚拍光", "夜景霓虹光"]),
-            ("色彩", ["自然通透", "胶片暖调", "日系清新", "高反差黑白", "冷色城市"]),
-            ("质感", ["保留真实皮肤纹理", "细节清晰", "轻微胶片颗粒", "柔和高光", "高动态范围"]),
-            ("构图", ["浅景深", "干净背景", "对称构图", "环境叙事", "视觉焦点明确"])
-        ]
-        if aiMode == .edit {
-            modules.append(("智能移除", [
-                "去路人并自然补全背景",
-                "去穿帮并移除摄影器材、工作人员、反光与杂物"
-            ]))
-            modules.append(("约束", [
-                "保持人物身份和五官", "不改变产品形状", "不添加多余物体",
-                "不过度磨皮", "保留自然阴影"
-            ]))
-        }
-        return modules
-    }
-
-    private func composeAiPrompt() {
-        var parts: [String] = []
-        if !aiManualPrompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            parts.append(aiManualPrompt.trimmingCharacters(in: .whitespacesAndNewlines))
-        }
-        for category in aiModules.map(\.0) {
-            let values = aiSelectedPresets.filter { $0.hasPrefix("\(category):") }.map { String($0.dropFirst(category.count + 1)) }
-            if !values.isEmpty { parts.append("\(category)：\(values.joined(separator: "、"))") }
-        }
-        aiPrompt = parts.joined(separator: "。")
-    }
-
-    /// fig2 中带右栏：照片编辑无节点图，落预设 / 尼康云创 / AI 摘要
-    ///（同 Windows fbc74f2 右栏口径）。控件与回调原位搬迁，无逻辑改动。
+    /// fig2 中带右栏：照片编辑无节点图，落预设与尼康云创。
     private var editorSummaryRail: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: SpaceToken.s12) {
@@ -12092,8 +11321,6 @@ private struct ImageEditorView: View {
                     guard !suppressPresetApply else { return }
                     selectedNikonCloudPresetID = nil
                     settings.apply(selectedPreset)
-                    settingsBeforeAI = nil
-                    aiSummaryKey = "等待分析当前照片"
                     showingOriginal = false
                     status = "已应用预设 · \(selectedPreset.rawValue)"
                 }
@@ -12136,8 +11363,6 @@ private struct ImageEditorView: View {
                 }
                 .buttonStyle(NativeButtonStyle(primary: true))
                 .disabled(NikonCloudPresetLibrary.presets.isEmpty)
-
-                aiWorkbench
             }
             .padding(SpaceToken.s12)
         }
@@ -12199,25 +11424,14 @@ private struct ImageEditorView: View {
                    !showingOriginal {
                     maskStrokeOverlay(in: imageRect)
                 }
-                if selectedSection != .aiTools {
-                    Text(showingOriginal ? "原图" : "调整后")
-                        .font(.system(size: TypeScale.caption, weight: .semibold))
-                        .foregroundStyle(.white)
-                        .padding(.horizontal, SpaceToken.s8)
-                        .frame(minHeight: 28)
-                        .background(Palette.hudBgSoft)
-                        .clipShape(Capsule())
-                        .padding(SpaceToken.s12)
-                } else if image != nil {
-                    Text(aiResultImage != nil ? "AI 生成" : "原图")
-                        .font(.system(size: TypeScale.caption, weight: .semibold))
-                        .foregroundStyle(.white)
-                        .padding(.horizontal, SpaceToken.s8)
-                        .frame(minHeight: 28)
-                        .background(Palette.hudBgSoft)
-                        .clipShape(Capsule())
-                        .padding(SpaceToken.s12)
-                }
+                Text(showingOriginal ? "原图" : "调整后")
+                    .font(.system(size: TypeScale.caption, weight: .semibold))
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, SpaceToken.s8)
+                    .frame(minHeight: 28)
+                    .background(Palette.hudBgSoft)
+                    .clipShape(Capsule())
+                    .padding(SpaceToken.s12)
             }
             .coordinateSpace(name: "editorPreview")
             .contentShape(Rectangle())
@@ -12341,100 +11555,22 @@ private struct ImageEditorView: View {
     /// 一级专业/AI 模式固定在标题栏，直角平铺，无卡片包装。
     private var editorColorPanel: some View {
         VStack(spacing: SpaceToken.s0) {
-            if selectedSection == .aiTools {
-                aiToolsPanel
-            } else {
-                sectionSelector
+            sectionSelector
+                .padding(.horizontal, SpaceToken.s12)
+                .padding(.vertical, SpaceToken.s8)
+            ScrollView {
+                adjustmentPanel
                     .padding(.horizontal, SpaceToken.s12)
-                    .padding(.vertical, SpaceToken.s8)
-                ScrollView {
-                    adjustmentPanel
-                        .padding(.horizontal, SpaceToken.s12)
-                        .padding(.bottom, SpaceToken.s8)
-                }
-                Rectangle()
-                    .fill(Palette.editorRule)
-                    .frame(height: 1)
-                editorStatusRow
-                editorActionRow
+                    .padding(.bottom, SpaceToken.s8)
             }
+            Rectangle()
+                .fill(Palette.editorRule)
+                .frame(height: 1)
+            editorStatusRow
+            editorActionRow
         }
     }
 
-    /// fig2 一级模式条：只负责“专业显影 / AI 工具”两种稳定模式。
-    /// 具体调整组由下方二级选择器承担，避免同名入口重复出现。
-    private var editorToolStrip: some View {
-        HStack(spacing: SpaceToken.s8) {
-            RuntimeLocalizedText("编辑模式")
-                .font(.system(size: TypeScale.caption, weight: .semibold))
-                .foregroundStyle(Palette.editorLabel)
-            editorModeButton(
-                title: "专业显影",
-                icon: .colorWheel,
-                active: selectedSection != .aiTools
-            ) {
-                selectedSection = lastProfessionalSection
-            }
-            editorModeButton(
-                title: "AI 工具",
-                icon: .ai,
-                active: selectedSection == .aiTools
-            ) {
-                if selectedSection != .aiTools {
-                    lastProfessionalSection = selectedSection
-                }
-                selectedSection = .aiTools
-            }
-            Spacer(minLength: 0)
-            if selectedSection == .aiTools, aiResultImage != nil {
-                Button { aiResultImage = nil } label: {
-                    Label("清除结果", systemImage: "xmark.circle")
-                }
-                .buttonStyle(NativeButtonStyle())
-            }
-        }
-        .padding(.horizontal, SpaceToken.s12)
-        .padding(.vertical, SpaceToken.s8)
-    }
-
-    private func editorModeButton(
-        title: String,
-        icon: EditorToolIcon,
-        active: Bool,
-        action: @escaping () -> Void
-    ) -> some View {
-        let tint = active ? Palette.editorAccent : Palette.editorLabel
-        return Button(action: action) {
-            HStack(spacing: SpaceToken.s8) {
-                EditorToolIconShape(icon: icon)
-                    .stroke(
-                        tint,
-                        style: StrokeStyle(
-                            lineWidth: 1.4,
-                            lineCap: .round,
-                            lineJoin: .round
-                        )
-                    )
-                    .frame(width: 16, height: 16)
-                Text(LocalizedStringKey(title))
-                    .font(.system(size: TypeScale.caption, weight: .semibold))
-                    .foregroundStyle(tint)
-            }
-            .padding(.horizontal, SpaceToken.s12)
-            .frame(minHeight: 30)
-            .background(active ? Palette.editorRaised : Color.clear)
-            .overlay {
-                Rectangle()
-                    .stroke(
-                        active ? Palette.editorAccent : Color.clear,
-                        lineWidth: 1
-                    )
-            }
-        }
-        .buttonStyle(.plain)
-    }
-
-    /// fig2 状态行：只读镜像既有 showingOriginal / status 状态，无新增状态。
     private var editorStatusRow: some View {
         HStack(spacing: SpaceToken.s8) {
             RuntimeLocalizedText(
@@ -12500,127 +11636,6 @@ private struct ImageEditorView: View {
         .padding(.vertical, SpaceToken.s8)
     }
 
-    private var aiWorkbench: some View {
-        VStack(alignment: .leading, spacing: SpaceToken.s8) {
-            HStack {
-                Label("AI 智能修图 · 工作台", systemImage: "sparkles")
-                    .font(.system(size: TypeScale.emphasis, weight: .semibold))
-                Text("设备端 · 照片不会上传")
-                    .font(.system(size: TypeScale.caption, weight: .semibold))
-                    .foregroundStyle(Palette.editorAccent)
-                    .padding(.horizontal, SpaceToken.s8)
-                    .frame(minHeight: 22)
-                    .background(Palette.editorBg)
-                    .overlay {
-                        Rectangle()
-                            .stroke(Palette.editorAccent.opacity(0.5), lineWidth: 1)
-                    }
-                Spacer()
-                Text("\(Int(aiIntensity * 100))%")
-                    .font(.system(size: TypeScale.caption, design: .monospaced))
-                    .foregroundStyle(Palette.editorLabel)
-            }
-            Text(LocalizedStringKey(aiSummaryKey))
-                .font(.system(size: TypeScale.caption))
-                .foregroundStyle(Palette.editorLabel)
-                .fixedSize(horizontal: false, vertical: true)
-            if let aiAnalysis {
-                HStack(spacing: SpaceToken.s8) {
-                    aiMetric("曝光", value: aiAnalysis.meanLuma)
-                    aiMetric("动态范围", value: aiAnalysis.contrast)
-                    aiMetric("色彩", value: aiAnalysis.saturation)
-                    aiMetric("细节", value: aiAnalysis.detail)
-                }
-            }
-            Slider(value: $aiIntensity, in: 0.35...1, step: 0.05)
-                .tint(Palette.editorAccent)
-                .accessibilityLabel("AI 强度")
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: SpaceToken.s8) {
-                    Button {
-                        analyzeAI()
-                    } label: {
-                        Label("分析画面", systemImage: "waveform.path.ecg")
-                    }
-                    .buttonStyle(NativeButtonStyle())
-                    .disabled(selectedPhoto == nil)
-                Button {
-                    applyAIEnhancement()
-                } label: {
-                    Label("智能优化", systemImage: "wand.and.stars")
-                }
-                .buttonStyle(NativeButtonStyle(primary: true))
-                .disabled(selectedPhoto == nil)
-                Button {
-                    undoAIEnhancement()
-                } label: {
-                    Image(systemName: "arrow.uturn.backward")
-                }
-                .buttonStyle(NativeButtonStyle())
-                .help("撤销 AI")
-                .disabled(settingsBeforeAI == nil)
-                    Button {
-                        copiedAISettings = settings
-                        status = "已复制 AI 调整，可应用到下一张照片"
-                    } label: {
-                        Label("复制 AI", systemImage: "doc.on.doc")
-                    }
-                    .buttonStyle(NativeButtonStyle())
-                    .disabled(settingsBeforeAI == nil)
-                    Button {
-                        guard let copiedAISettings else { return }
-                        settings = copiedAISettings
-                        selectedPreset = .original
-                        selectedNikonCloudPresetID = nil
-                        showingOriginal = false
-                        status = "已粘贴 AI 调整"
-                    } label: {
-                        Label("粘贴 AI", systemImage: "doc.on.clipboard")
-                    }
-                    .buttonStyle(NativeButtonStyle())
-                    .disabled(copiedAISettings == nil || selectedPhoto == nil)
-                    Button {
-                        applyAIBatch()
-                    } label: {
-                        Label(batchApplying ? "批量应用中…" : "批量应用 AI", systemImage: "wand.and.stars")
-                    }
-                    .buttonStyle(NativeButtonStyle(primary: true))
-                    .disabled(copiedAISettings == nil || batchApplying)
-                    if batchApplying {
-                        ProgressView(value: Double(batchProgress), total: Double(max(1, batchTotal)))
-                            .frame(width: 140)
-                        Text("\(batchProgress)/\(batchTotal) · 跳过 \(batchSkipped)")
-                            .font(.system(size: TypeScale.caption))
-                            .foregroundStyle(Palette.editorLabel)
-                        Button("取消") { batchCancelled = true }
-                            .buttonStyle(NativeButtonStyle())
-                    }
-                }
-            }
-        }
-        .padding(SpaceToken.s12)
-        .background(Palette.editorRaised)
-        .overlay {
-            Rectangle()
-                .stroke(Palette.editorRule, lineWidth: 1)
-        }
-    }
-
-    private func aiMetric(_ title: String, value: Double) -> some View {
-        VStack(alignment: .leading, spacing: SpaceToken.s4) {
-            Text(LocalizedStringKey(title))
-                .font(.system(size: TypeScale.caption))
-                .foregroundStyle(Palette.editorLabel)
-            Text("\(Int(max(0, min(1, value)) * 100))%")
-                .font(.system(size: TypeScale.caption, weight: .semibold, design: .monospaced))
-                .foregroundStyle(Palette.ink)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, SpaceToken.s8)
-        .frame(minHeight: 36)
-        .background(Palette.editorBg)
-    }
-
     private var sectionSelector: some View {
         HStack(spacing: SpaceToken.s8) {
             RuntimeLocalizedText("调整类别")
@@ -12629,12 +11644,9 @@ private struct ImageEditorView: View {
                 .fixedSize()
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: SpaceToken.s4) {
-                    ForEach(
-                        EditorAdjustmentSection.allCases.filter { $0 != .aiTools }
-                    ) { section in
+                    ForEach(EditorAdjustmentSection.allCases) { section in
                         Button(LocalizedStringKey(section.rawValue)) {
                             selectedSection = section
-                            lastProfessionalSection = section
                         }
                         .buttonStyle(
                             EditorSectionButtonStyle(
@@ -12699,8 +11711,6 @@ private struct ImageEditorView: View {
                 standardSlider("暗角", value: $settings.vignette)
             case .geometry:
                 geometryControls
-            case .aiTools:
-                EmptyView()
             }
         }
     }
@@ -13763,115 +12773,6 @@ private var curvesControls: some View {
         selectedPreset = .original
         selectedNikonCloudPresetID = nil
         showingOriginal = false
-        settingsBeforeAI = nil
-        aiSummaryKey = "等待分析当前照片"
-        aiAnalysis = nil
-    }
-
-    // ── E8 1.5.9: AI 批量应用（本地渲染，0 服务器消耗）──
-
-    /// 以给定 settings 渲染指定照片为 JPEG 数据（纯本地，不触服务器）。
-    private func renderPhoto(
-        from url: URL,
-        settings: ProfessionalEditSettings
-    ) -> Data? {
-        guard let source = CIImage(contentsOf: url)
-            ?? (NSImage(contentsOf: url).flatMap {
-                CIImage(data: $0.tiffRepresentation ?? Data())
-            })
-        else { return nil }
-        var output = source
-        output = applyTonePipeline(to: output, using: settings)
-        output = applyGeometry(to: output, using: settings)
-        output = applyingEditorMask(to: output, using: settings)
-        let extent = output.extent.integral
-        guard let cgImage = context.createCGImage(output, from: extent) else {
-            return nil
-        }
-        let rep = NSBitmapImageRep(cgImage: cgImage)
-        return rep.representation(
-            using: .jpeg,
-            properties: [.compressionFactor: 0.95]
-        )
-    }
-
-    /// 把当前复制的 AI 调整方案应用到整个选集（照片库可编辑照片），
-    /// 逐张产出非破坏 JPEG 副本（saveEditedPhoto），进度可见、可取消；
-    /// 单张失败跳过并计数，不整批失败。本地处理零服务器消耗。
-    private func applyAIBatch() {
-        guard let copiedAISettings else { return }
-        let targets = photos
-        guard !targets.isEmpty else {
-            status = "文件库没有可编辑照片"
-            return
-        }
-        batchApplying = true
-        batchProgress = 0
-        batchTotal = targets.count
-        batchSkipped = 0
-        batchCancelled = false
-        status = "批量应用 AI 调整 · 本地处理零消耗 · 共 \(targets.count) 张"
-        batchTask = Task { @MainActor in
-            var skipped = 0
-            for (index, photo) in targets.enumerated() {
-                if Task.isCancelled || _batchCancelled.wrappedValue {
-                    _batchApplying.wrappedValue = false
-                    _status.wrappedValue = "批量应用已取消 · 完成 \(index)/\(targets.count)"
-                    return
-                }
-                let data = self.renderPhoto(
-                    from: photo.url,
-                    settings: copiedAISettings
-                )
-                var saved = false
-                if let data {
-                    saved = self.model.saveEditedPhoto(
-                        data,
-                        originalFilename: photo.name
-                    ) != nil
-                }
-                if !saved { skipped += 1 }
-                _batchProgress.wrappedValue = index + 1
-                _batchSkipped.wrappedValue = skipped
-            }
-            _batchApplying.wrappedValue = false
-            _status.wrappedValue = "批量应用完成 · \(targets.count - skipped) 张已保存 · 跳过 \(skipped)"
-        }
-    }
-
-    private func analyzeAI() {
-        guard let selectedPhoto,
-              let source = CIImage(contentsOf: selectedPhoto.url),
-              let analysis = analyzeForAI(source)
-        else {
-            status = "无法分析当前照片"
-            return
-        }
-        aiAnalysis = analysis
-        aiSummaryKey = analysis.summaryKey
-        status = "画面分析完成 · 可应用 AI 建议"
-    }
-
-    private func applyAIEnhancement() {
-        guard let selectedPhoto,
-              let source = CIImage(contentsOf: selectedPhoto.url),
-              let analysis = aiAnalysis ?? analyzeForAI(source)
-        else {
-            status = "无法分析当前照片"
-            return
-        }
-        settingsBeforeAI = settings
-        suppressPresetApply = true
-        selectedPreset = .original
-        settings.applyAI(analysis, intensity: aiIntensity)
-        selectedNikonCloudPresetID = nil
-        showingOriginal = false
-        aiSummaryKey = analysis.summaryKey
-        aiAnalysis = analysis
-        status = "AI 优化已应用 · 可继续微调"
-        DispatchQueue.main.async {
-            suppressPresetApply = false
-        }
     }
 
     private func applyNikonCloudPreset(_ preset: NikonCloudPreset) {
@@ -13904,90 +12805,9 @@ private var curvesControls: some View {
             }
         }
         selectedNikonCloudPresetID = preset.id
-        settingsBeforeAI = nil
-        aiAnalysis = nil
-        aiSummaryKey = "等待分析当前照片"
         showingOriginal = false
         status = "尼康云创预览 · \(preset.name) · SDR 近似"
         DispatchQueue.main.async { suppressPresetApply = false }
-    }
-
-    private func undoAIEnhancement() {
-        guard let previous = settingsBeforeAI else { return }
-        settings = previous
-        settingsBeforeAI = nil
-        aiSummaryKey = "已撤销 AI 优化"
-        status = "已恢复 AI 优化前的参数"
-    }
-
-    private func analyzeForAI(_ source: CIImage) -> EditorAIAnalysis? {
-        let size = 96
-        let normalizedSource = normalized(source)
-        guard normalizedSource.extent.width > 0,
-              normalizedSource.extent.height > 0
-        else { return nil }
-        let sample = normalizedSource.transformed(
-            by: CGAffineTransform(
-                scaleX: CGFloat(size) / normalizedSource.extent.width,
-                y: CGFloat(size) / normalizedSource.extent.height
-            )
-        )
-        var pixels = [UInt8](repeating: 0, count: size * size * 4)
-        pixels.withUnsafeMutableBytes { buffer in
-            guard let address = buffer.baseAddress else { return }
-            context.render(
-                sample,
-                toBitmap: address,
-                rowBytes: size * 4,
-                bounds: CGRect(x: 0, y: 0, width: size, height: size),
-                format: .RGBA8,
-                colorSpace: CGColorSpaceCreateDeviceRGB()
-            )
-        }
-        var lumas = [Double](repeating: 0, count: size * size)
-        var red = 0.0
-        var green = 0.0
-        var blue = 0.0
-        var saturation = 0.0
-        var shadows = 0.0
-        var highlights = 0.0
-        for index in 0..<(size * size) {
-            let offset = index * 4
-            let r = Double(pixels[offset]) / 255
-            let g = Double(pixels[offset + 1]) / 255
-            let b = Double(pixels[offset + 2]) / 255
-            let luma = r * 0.2126 + g * 0.7152 + b * 0.0722
-            lumas[index] = luma
-            red += r
-            green += g
-            blue += b
-            saturation += max(r, g, b) - min(r, g, b)
-            if luma < 0.10 { shadows += 1 }
-            if luma > 0.90 { highlights += 1 }
-        }
-        let count = Double(size * size)
-        let mean = lumas.reduce(0, +) / count
-        let variance = lumas.reduce(0) { partial, value in
-            partial + pow(value - mean, 2)
-        } / count
-        var detail = 0.0
-        for y in 0..<size {
-            for x in 1..<size {
-                let index = y * size + x
-                detail += abs(lumas[index] - lumas[index - 1])
-            }
-        }
-        return EditorAIAnalysis(
-            meanLuma: mean,
-            contrast: sqrt(variance),
-            shadowRatio: shadows / count,
-            highlightRatio: highlights / count,
-            saturation: saturation / count,
-            red: red / count,
-            green: green / count,
-            blue: blue / count,
-            detail: detail / Double(size * (size - 1))
-        )
     }
 
     private func saveCopy() {
@@ -14043,74 +12863,6 @@ private var curvesControls: some View {
         isSaving = false
     }
 
-    private func generateAi() {
-        guard !aiPrompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { status = "请输入提示词"; return }
-        guard let code = ActivationManager.savedCode else { status = "请先在设置中输入激活码解锁 AI 功能"; return }
-        let sourceFilename = aiMode == .edit ? selectedPhoto?.name : nil
-        let src: Data?
-        if aiMode == .edit {
-            guard let photo = selectedPhoto,
-                  let data = try? Data(contentsOf: photo.url),
-                  !data.isEmpty else {
-                status = "无法读取原图，未发送 AI 修图请求"
-                return
-            }
-            src = data
-        } else {
-            src = nil
-        }
-        aiIsGenerating = true; status = "正在调用 AI 模型…"
-        let sz = aiRatio.size
-        let did = ActivationManager.deviceId
-        Task {
-            do {
-                let result = try await aiService.generate(prompt: aiPrompt, sourceImageData: src, sourceFilename: sourceFilename, size: sz, activationCode: code, deviceId: did)
-                let img = NSImage(data: result.data)
-                await MainActor.run {
-                    if let remaining = result.remainingUsage {
-                        ActivationManager.updateServerRemaining(remaining)
-                    } else {
-                        ActivationManager.recordUsageFallback()
-                    }
-                    aiResultImage = img; aiIsGenerating = false
-                    status = img != nil ? "生成完成" : "无法解码 AI 返回的图片"
-                }
-            } catch {
-                await MainActor.run { aiIsGenerating = false; status = error.localizedDescription }
-            }
-        }
-    }
-
-    private func saveAiResult() {
-        saveAiResult(downloadToLocal: false)
-    }
-
-    private func saveAiResultToLocal() {
-        guard !model.localDownloadBusy else { return }
-        saveAiResult(downloadToLocal: true)
-    }
-
-    private func saveAiResult(downloadToLocal: Bool) {
-        guard let img = aiResultImage, let cg = img.cgImage(forProposedRect: nil, context: nil, hints: nil) else { status = "没有可保存的 AI 结果"; return }
-        let rep = NSBitmapImageRep(cgImage: cg)
-        guard let data = rep.representation(using: .jpeg, properties: [.compressionFactor: 0.95]) else { status = "无法编码 AI 结果"; return }
-        isSaving = true
-        let saved = model.saveEditedPhoto(
-            data,
-            originalFilename: aiMode == .edit
-                ? "ai_edited.jpg"
-                : "ai_generated.jpg"
-        )
-        if let saved {
-            selectedPhotoURL = saved; status = "已保存 AI 结果 · \(saved.lastPathComponent)"
-            if downloadToLocal {
-                model.downloadPhotoToLocal(
-                    PhotoRecord(url: saved, createdAt: Date())
-                )
-            }
-        } else { status = model.errorMessage ?? "保存 AI 结果失败" }
-        isSaving = false
-    }
 }
 
 private struct EditorSectionButtonStyle: ButtonStyle {
@@ -15245,327 +13997,6 @@ private struct ConnectionSheet: View {
     }
 }
 
-// MARK: - W13-c 登录墙（邮箱账号系统）
-
-private enum AuthFormMode: String, CaseIterable, Identifiable {
-    case login = "登录"
-    case register = "注册"
-    var id: String { rawValue }
-
-    var modeTitle: String {
-        switch self {
-        case .login: return "已有账号"
-        case .register: return "创建账号"
-        }
-    }
-}
-
-/// 登录/注册页：邮箱 + 密码 +（条件显示的）验证码字段 + 获取验证码按钮（60s 倒计时）。
-/// 验证码框两态由 AuthService.emailCodeMode 驱动：
-/// - required：严态，发码成功 → 显示验证码框，注册必须带码
-/// - notRequired：过渡态，发码 503（SMTP 未配）→ 隐藏验证码框，免码注册
-/// - unknown：未探测，注册按无码发送、由服务端裁决（严态下返回 400 并提示）
-private struct LoginView: View {
-    private enum Field: Hashable {
-        case email
-        case password
-        case code
-    }
-
-    @ObservedObject var auth: AuthService
-    @Environment(\.locale) private var locale
-
-    @State private var mode: AuthFormMode = .login
-    @State private var email = ""
-    @State private var password = ""
-    @State private var code = ""
-    @State private var isWorking = false
-    @State private var errorMessage = ""
-    @State private var countdown = 0
-    @State private var countdownTask: Task<Void, Never>?
-    @FocusState private var focusedField: Field?
-
-    private var trimmedEmail: String {
-        email.trimmingCharacters(in: .whitespacesAndNewlines)
-    }
-
-    private var emailValid: Bool {
-        let parts = trimmedEmail.split(separator: "@")
-        guard parts.count == 2,
-              !parts[0].isEmpty,
-              !parts[1].hasPrefix("."),
-              !parts[1].hasSuffix("."),
-              parts[1].contains(".") else {
-            return false
-        }
-        return true
-    }
-
-    /// 严态（需验证码）时才要求填码；过渡态/未探测按免码注册交给服务端裁决。
-    private var codeRequired: Bool {
-        auth.emailCodeMode == .required
-    }
-
-    private var codeHidden: Bool {
-        auth.emailCodeMode == .notRequired
-    }
-
-    private var visibleErrorMessage: String {
-        errorMessage.isEmpty ? auth.localCleanupMessage : errorMessage
-    }
-
-    var body: some View {
-        ZStack {
-            Palette.paper.ignoresSafeArea()
-            ScrollView {
-                VStack(spacing: SpaceToken.s24) {
-                    loginHeader
-                    modePicker
-                    formCard
-                }
-                .frame(maxWidth: 420)
-                .frame(maxWidth: .infinity)
-                .padding(.horizontal, SpaceToken.s24)
-                .padding(.bottom, SpaceToken.s40)
-            }
-        }
-        .frame(minWidth: 320, minHeight: 420)
-        .onDisappear {
-            countdownTask?.cancel()
-            countdownTask = nil
-        }
-        .onChange(of: mode) { _, _ in
-            errorMessage = ""
-            focusedField = .email
-        }
-    }
-
-    private var loginHeader: some View {
-        VStack(spacing: SpaceToken.s12) {
-            ZStack {
-                RoundedRectangle(cornerRadius: RadiusToken.r20)
-                    .fill(
-                        LinearGradient(
-                            colors: [Palette.cobalt, Palette.cobalt.opacity(0.82)],
-                            startPoint: .topLeading,
-                            endPoint: .bottomTrailing
-                        )
-                    )
-                    .frame(width: 72, height: 72)
-                Text("Z")
-                    .font(.system(size: 36, weight: .heavy)) // 品牌标 Z，品牌资产豁免
-                    .foregroundStyle(.white)
-            }
-            Text("帧澈 ZENCHE")
-                .font(.system(size: TypeScale.heading, weight: .bold))
-                .foregroundStyle(Palette.ink)
-            RuntimeLocalizedText("登录后使用拍摄、编辑与 AI 功能")
-                .font(.system(size: TypeScale.body))
-                .foregroundStyle(Palette.muted)
-        }
-        .padding(.top, SpaceToken.s40)
-    }
-
-    private var modePicker: some View {
-        Picker("登录或注册", selection: $mode) {
-            ForEach(AuthFormMode.allCases) { mode in
-                RuntimeLocalizedText(mode.modeTitle).tag(mode)
-            }
-        }
-        .pickerStyle(.segmented)
-        .labelsHidden()
-        .frame(maxWidth: 420)
-        .frame(minHeight: 44)
-        .accessibilityLabel(Text("登录或注册"))
-    }
-
-    private var formCard: some View {
-        VStack(spacing: SpaceToken.s12) {
-            TextField("邮箱", text: $email)
-                .textFieldStyle(.roundedBorder)
-                .frame(minHeight: 44)
-                .autocorrectionDisabled()
-                .focused($focusedField, equals: .email)
-                .onSubmit { focusedField = .password }
-            SecureField("密码（至少 8 位）", text: $password)
-                .textFieldStyle(.roundedBorder)
-                .frame(minHeight: 44)
-                .focused($focusedField, equals: .password)
-                .onSubmit {
-                    if mode == .register && !codeHidden {
-                        focusedField = .code
-                    } else {
-                        submit()
-                    }
-                }
-
-            if mode == .register && codeHidden {
-                RuntimeLocalizedText("邮箱验证暂不可用，可直接注册")
-                    .font(.system(size: TypeScale.caption))
-                    .foregroundStyle(Palette.muted)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-            }
-
-            if mode == .register && !codeHidden {
-                HStack(spacing: SpaceToken.s8) {
-                    TextField("6 位验证码", text: $code)
-                        .textFieldStyle(.roundedBorder)
-                        .frame(minHeight: 44)
-                        .focused($focusedField, equals: .code)
-                        .onSubmit { submit() }
-                    Button {
-                        sendCode()
-                    } label: {
-                        RuntimeLocalizedText(
-                            countdown > 0 ? "重新获取 (\(countdown)s)" : "获取验证码"
-                        )
-                        .font(.system(size: TypeScale.body, weight: .semibold))
-                    }
-                    .buttonStyle(.bordered)
-                    .disabled(countdown > 0 || isWorking)
-                }
-            }
-
-            if !visibleErrorMessage.isEmpty {
-                Text(RuntimeLocalization.text(visibleErrorMessage, locale: locale))
-                    .font(.system(size: TypeScale.caption))
-                    .foregroundStyle(Palette.video)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .accessibilityLabel(
-                        RuntimeLocalization.text(visibleErrorMessage, locale: locale)
-                    )
-            }
-
-            Button {
-                submit()
-            } label: {
-                HStack(spacing: SpaceToken.s8) {
-                    if isWorking {
-                        ProgressView()
-                            .controlSize(.small)
-                    }
-                    RuntimeLocalizedText(
-                        isWorking
-                            ? mode == .login ? "正在登录…" : "正在注册…"
-                            : mode == .login ? "登录" : "注册"
-                    )
-                    .font(.system(size: TypeScale.emphasis, weight: .bold))
-                }
-                .frame(maxWidth: .infinity)
-                .frame(height: 44)
-            }
-            .buttonStyle(.borderedProminent)
-            .tint(Palette.cobalt)
-            .disabled(isWorking)
-            .keyboardShortcut(.defaultAction)
-
-            RuntimeLocalizedText(mode == .login
-                 ? "还没有账号？切换到「注册」即可创建"
-                 : "已有账号？切换到「登录」")
-                .font(.system(size: TypeScale.caption))
-                .foregroundStyle(Palette.muted)
-        }
-        .padding(SpaceToken.s20)
-        .background(
-            RoundedRectangle(cornerRadius: RadiusToken.r16)
-                .fill(Palette.surface)
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: RadiusToken.r16)
-                .stroke(Palette.rule, lineWidth: 1)
-        )
-        .shadow(color: Palette.shadow, radius: RadiusToken.r12, y: 4)
-    }
-
-    // MARK: 动作
-
-    private func sendCode() {
-        guard !isWorking, countdown == 0 else { return }
-        guard emailValid else {
-            errorMessage = AuthError.invalidEmail.errorDescription ?? "请输入有效的邮箱地址"
-            return
-        }
-        errorMessage = ""
-        isWorking = true
-        Task {
-            defer { isWorking = false }
-            do {
-                try await auth.sendEmailCode(email: trimmedEmail)
-                startCountdown()
-                errorMessage = "验证码已发送至 \(trimmedEmail)"
-            } catch let error as AuthError {
-                if error == .emailCodeUnavailable {
-                    // 过渡态：发码 503 → 隐藏验证码框、走免码注册
-                    errorMessage = "邮箱验证暂不可用，可直接注册"
-                } else {
-                    errorMessage = error.errorDescription ?? error.localizedDescription
-                }
-            } catch {
-                errorMessage = error.localizedDescription
-            }
-        }
-    }
-
-    private func submit() {
-        guard !isWorking else { return }
-        guard emailValid else {
-            errorMessage = AuthError.invalidEmail.errorDescription ?? "请输入有效的邮箱地址"
-            return
-        }
-        guard password.count >= 8 else {
-            errorMessage = AuthError.weakPassword.errorDescription ?? "密码至少需要 8 位"
-            return
-        }
-        if mode == .register && codeRequired {
-            guard code.count == 6, code.allSatisfy(\.isNumber) else {
-                errorMessage = AuthError.invalidCode.errorDescription ?? "请输入 6 位验证码"
-                return
-            }
-        }
-        errorMessage = ""
-        isWorking = true
-        Task {
-            defer { isWorking = false }
-            do {
-                switch mode {
-                case .login:
-                    try await auth.login(
-                        email: trimmedEmail,
-                        password: password
-                    )
-                case .register:
-                    try await auth.register(
-                        email: trimmedEmail,
-                        password: password,
-                        code: codeRequired ? code : nil
-                    )
-                }
-            } catch {
-                errorMessage = (error as? LocalizedError)?.errorDescription
-                    ?? error.localizedDescription
-            }
-        }
-    }
-
-    private func startCountdown() {
-        countdown = 60
-        countdownTask?.cancel()
-        countdownTask = Task {
-            while !Task.isCancelled {
-                try? await Task.sleep(nanoseconds: 1_000_000_000)
-                guard !Task.isCancelled else { return }
-                if countdown > 1 {
-                    countdown -= 1
-                } else {
-                    countdown = 0
-                    return
-                }
-            }
-        }
-    }
-}
-
 private struct RootView: View {
     @ObservedObject var model: CameraModel
     @StateObject private var updater = UpdateController()
@@ -15614,20 +14045,10 @@ private struct RootView: View {
     }
 
     var body: some View {
-        Group {
-            switch model.auth.state {
-            case .signedOut:
-                // W13-c 登录墙（3A：不登录任何功能不可用）
-                LoginView(auth: model.auth)
-            case .checking:
-                Color.clear
-            case .signedIn:
-                mainWorkspace
-            }
-        }
+        mainWorkspace
         .background(Palette.paper)
         .overlay {
-            if showSplash || model.auth.state == .checking {
+            if showSplash {
                 SplashView {
                     withAnimation(.easeInOut(duration: 0.6)) {
                         showSplash = false
@@ -15646,7 +14067,6 @@ private struct RootView: View {
         .sheet(isPresented: $showSettings) {
             SettingsSheet(
                 updater: updater,
-                auth: model.auth,
                 desktopLayout: desktopLayout,
                 languageRaw: $languageRaw,
                 themeRaw: $themeRaw,
@@ -15666,10 +14086,8 @@ private struct RootView: View {
         .onAppear {
             applyAppearance()
             updateWindowTitle()
-            applyAuthState(model.auth.state)
-        }
-        .onChange(of: model.auth.state) { _, state in
-            applyAuthState(state)
+            configureMainWindow()
+            updater.checkAutomaticallyIfNeeded()
         }
         .onChange(of: languageRaw) { _, _ in
             updateWindowTitle()
@@ -15698,38 +14116,15 @@ private struct RootView: View {
         } message: {
             RuntimeLocalizedText(model.errorMessage ?? "")
         }
-        .task {
-            // W13-c 启动路由守卫：无令牌 → 登录墙；有令牌 → /me 校验，
-            // 401/403 清令牌回登录墙；网络失败放行本地缓存态（离线容忍）。
-            await model.auth.bootstrap()
-            applyAuthState(model.auth.state)
-        }
     }
 
-    private func applyAuthState(_ state: AuthService.State) {
-        updateWindowMinimumSize(for: state)
-        if state != .signedIn {
-            showConnection = false
-            showSettings = false
-            if state == .signedOut {
-                model.closeAuthSensitiveState()
-            }
-            return
-        }
-        model.prepareSignedInState()
-        updater.checkAutomaticallyIfNeeded()
-    }
-
-    private func updateWindowMinimumSize(for state: AuthService.State) {
-        let minimum = state == .signedIn
-            ? NSSize(width: 1040, height: 700)
-            : NSSize(width: 320, height: 420)
+    private func configureMainWindow() {
+        let minimum = NSSize(width: 1040, height: 700)
         DispatchQueue.main.async {
             guard let window = NSApp.mainWindow
                 ?? NSApp.keyWindow
                 ?? NSApp.windows.first else { return }
             window.minSize = minimum
-            guard state == .signedIn else { return }
             let current = window.contentRect(forFrameRect: window.frame).size
             if current.width < minimum.width || current.height < minimum.height {
                 DesktopWindowFrame.setVisibleContentSize(
@@ -15837,9 +14232,7 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
         )
         window.title = "帧澈 ZENCHE"
         window.titlebarAppearsTransparent = true
-        // 未完成认证前允许登录墙按 320×420 窄窗验收；登录成功后 RootView
-        // 会把工作台最小尺寸恢复为 1040×700。
-        window.minSize = NSSize(width: 320, height: 420)
+        window.minSize = NSSize(width: 1040, height: 700)
         window.contentView = hostingView
         DesktopWindowFrame.restoreOrCenter(window)
         window.makeKeyAndOrderFront(nil)

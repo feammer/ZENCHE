@@ -22,7 +22,7 @@ test("desktop libraries lead with all files, one primary import action, and prog
   const macosLibrary = sliceBetween(
     macos,
     "private struct LibraryView: View",
-    "private struct EditorToolIconShape: Shape",
+    "private struct ImageEditorView: View",
   );
   const macosToolbar = sliceBetween(
     macosLibrary,
